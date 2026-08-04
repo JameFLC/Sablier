@@ -1,0 +1,11 @@
+{
+	"Make a thick comment line": {
+		"scope": "c,cpp,csharp, odin, hlsl, javascript,typescript",
+		"prefix": "thickl",
+		"body": [
+			"////////////////////////////////////////////////////////////////////////////////",
+			"",
+		],
+		"description": "A thick comment line"
+}
+}

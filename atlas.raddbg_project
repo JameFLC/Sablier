@@ -1,0 +1,11 @@
+// raddbg 0.9.26 project file
+
+recent_file: path: "src/main.odin"
+recent_file: path: "../../../../Odin-2026-5/base/runtime/core.odin"
+recent_file: path: "src/text/text_buffer.odin"
+target:
+{
+  executable: "build/Atlas.exe"
+  working_directory: build
+  enabled: 1
+}
