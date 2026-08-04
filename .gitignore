@@ -1,0 +1,32 @@
+# Build outputs
+/build/
+
+# Visual Studio Code local settings
+.vscode/settings.json
+.vscode/launch.json
+
+# Windows
+Thumbs.db
+Desktop.ini
+
+# Debug symbols and generated binaries
+*.exe
+*.pdb
+*.rdi
+*.ilk
+*.exp
+*.lib
+
+# Temporary files
+*.tmp
+*.log
+
+# Odin cache (if created locally)
+.odin/
+
+# JetBrains IDEs (if you ever use them)
+.idea/
+
+# Vim
+*.swp
+*.swo
