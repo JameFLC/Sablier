@@ -1,0 +1,45 @@
+package main
+
+Timer :: distinct int // in seconds
+
+Formated_Timer :: struct {
+	h1, h0, m1, m0, s1, s0: Key,
+	is_negative:            bool,
+}
+
+key_from_number :: proc(number: int) -> Key {
+    assert(0 <= number && number <= 9)
+    if number == 0 do return .Zero
+    if number == 1 do return .One
+    if number == 2 do return .Two
+    if number == 3 do return .Three
+    if number == 4 do return .Four
+    if number == 5 do return .Five
+    if number == 6 do return .Six
+    if number == 7 do return .Seven
+    if number == 8 do return .Eight
+    if number == 9 do return .Nine
+    return nil // This should never happend
+}
+
+get_formated_number :: proc(number: int) -> (k1, k0: Key)
+{
+    assert(0 <= number && number <= 99)
+    k1 = key_from_number(number % 10)
+    k0 = key_from_number(number / 10)
+    return
+}
+
+formated_from_timer :: proc(timer: Timer) -> (result: Formated_Timer) {
+    result.is_negative = timer < 0
+    timer := abs(timer)
+
+    h := (timer / 3600)
+    m := ((timer - (h * 3600)) / 60)
+    s := (timer - (h * 3600) - (m * 60))
+
+    result.h0, result.h1 = get_formated_number(int(h))
+    result.m0, result.m1 = get_formated_number(int(m))
+    result.s0, result.s1 = get_formated_number(int(s))
+    return
+}

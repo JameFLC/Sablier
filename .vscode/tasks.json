@@ -1,0 +1,35 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "Run Build",
+      "type": "shell",
+      "command": "${workspaceFolder}\\build.ps1",
+      "problemMatcher": [],
+      "group": {
+        "kind": "build",
+        "isDefault": true
+      }
+    },
+        {
+      "label": "Run Test",
+      "type": "shell",
+      "command": "odin test ${workspaceFolder}\\src -all-packages",
+      "problemMatcher": [],
+      "group": {
+        "kind": "test",
+        "isDefault": true
+      },
+    },
+    {
+      "label": "Run Debugger",
+      "type": "shell",
+      "command": "${workspaceFolder}\\dbg.ps1",
+      "problemMatcher": [],
+      "group": {
+        "kind": "test",
+        "isDefault": true
+      }
+    }
+  ]
+}
