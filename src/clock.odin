@@ -1,6 +1,6 @@
 package main
 
-Timer :: distinct int // in seconds
+import "core:time"
 
 Formated_Timer :: struct {
 	h1, h0, m1, m0, s1, s0: Key,
@@ -30,13 +30,13 @@ get_formated_number :: proc(number: int) -> (k1, k0: Key)
     return
 }
 
-formated_from_timer :: proc(timer: Timer) -> (result: Formated_Timer) {
-    result.is_negative = timer < 0
-    timer := abs(timer)
+formated_from_duration :: proc(duration: time.Duration) -> (result: Formated_Timer) {
+    result.is_negative = duration < 0
+    seconds_remaining := abs(duration / time.Second)
 
-    h := (timer / 3600)
-    m := ((timer - (h * 3600)) / 60)
-    s := (timer - (h * 3600) - (m * 60))
+    h := (seconds_remaining / 3600)
+    m := ((seconds_remaining - (h * 3600)) / 60)
+    s := (seconds_remaining - (h * 3600) - (m * 60))
 
     result.h0, result.h1 = get_formated_number(int(h))
     result.m0, result.m1 = get_formated_number(int(m))

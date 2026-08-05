@@ -3,6 +3,8 @@ package main
 import "core:fmt"
 import "core:math"
 import "core:mem"
+import "core:time"
+import "core:time/timezone"
 
 import rl "vendor:raylib"
 
@@ -37,10 +39,16 @@ main :: proc() {
 	current_key: Key
 	current_font: Font_Size
 
+	state: App_State
+	base_duration := 0 * time.Hour + 2 * time.Minute + 30 * time.Second
+	base_duration = 10 * time.Second
+	app_timer_reset(&state, base_duration)
+	app_timer_play(&state)
+
 	tick: int
 
-	// Shader that treats gra
 	for !rl.WindowShouldClose() {
+
 		if rl.IsWindowResized() {
 			window_width = rl.GetScreenWidth()
 			window_height = rl.GetScreenHeight()
@@ -53,82 +61,149 @@ main :: proc() {
 			rl.ClearBackground(COL_BACKGROUND)
 			mouse := rl.GetMousePosition()
 
+			remaining := app_remaining_time(&state)
+			end_time := app_end_time(&state)
 
-			pressed_key := rl.GetKeyPressed()
-
-			#partial switch pressed_key {
-			case .ZERO:
-				current_key = .Zero
-			case .ONE:
-				current_key = .One
-			case .TWO:
-				current_key = .Two
-			case .THREE:
-				current_key = .Three
-			case .FOUR:
-				current_key = .Four
-			case .FIVE:
-				current_key = .Five
-			case .SIX:
-				current_key = .Six
-			case .SEVEN:
-				current_key = .Seven
-			case .EIGHT:
-				current_key = .Eight
-			case .NINE:
-				current_key = .Nine
-			case .SEMICOLON:
-				current_key = .Colon
-			case .MINUS:
-				current_key = .Minus
-			case .P:
-				current_key = .Pause
-			case .O:
-				current_key = .Play
-			case .R:
-				current_key = .Reset
-			case .X:
-				current_key = .Close
-			case .M:
-				current_key = .Minimize
-			case .KP_1:
-				current_font = .Secondary
-			case .KP_4:
-				current_font = .Header
-			case .KP_7:
-				current_font = .Regular
+			if rl.IsKeyPressed(.SPACE) {
+				app_timer_toggle(&state)
 			}
 
 			// Render Icons from atlas
 			rl.BeginShaderMode(text_shader)
 			{
+
+				EDIT_MODE :: false
+				if EDIT_MODE {
+					draw_rounded_rectangle(center, {0.5, 0.5}, {160, 48}, 4, COL_EDIT_OUTLINE_1)
+					draw_rounded_rectangle(center, {0.5, 0.5}, {158, 46}, 3, COL_EDIT_BACKGROUND)
+
+				} else {
+					center_clock_size, _, _ := measure_clock_size(atlas, .Regular)
+
+					draw_rounded_rectangle(
+						center + {0, center_clock_size.y / 2 + 8},
+						{0.5, 0.5},
+						{center_clock_size.x, 2},
+						2,
+						COL_PROGRESS_GRAY,
+					)
+
+					remaining_fraction := max(0, (f32(remaining) / f32(state.duration)))
+					if remaining_fraction > 0 do draw_rounded_rectangle(center + {center_clock_size.x / 2, center_clock_size.y / 2 + 8}, {1, 0.5}, {center_clock_size.x * remaining_fraction, 3}, 2, COL_ACCENT)
+				}
+
+				// Center Clock
 				draw_clock(
 					center,
 					{0.5, 0.5},
 					atlas,
-					current_font,
-					formated_from_timer(Timer(tick * 5)),
+					.Regular,
+					formated_from_duration(remaining),
 					COL_TEXT_PRIMARY,
 				)
 
+				// Top Clock
 				draw_clock(
 					{center.x, 8},
 					{0.5, 0},
 					atlas,
 					.Header,
-					formated_from_timer(Timer(tick / 60)),
+					formated_from_duration(state.duration),
 					COL_TEXT_PRIMARY,
 				)
 
+				// End Time Clock
 				draw_clock(
 					{center.x, 28},
 					{0.5, 0},
 					atlas,
 					.Secondary,
-					formated_from_timer(Timer(tick / 30)),
+					formated_from_time(end_time),
 					COL_TEXT_SECONDARY,
 				)
 			}
+
+			circle_center := rl.Vector2{center.x, f32(window_height) - 16 - 14}
+			// Pause button
+			{
+				circle_center_left := circle_center
+				circle_center_left.x -= 22
+
+				signal := circle_button(circle_center_left, 14, mouse)
+				background := color_from_signal(
+					signal,
+					COL_ACCENT,
+					COL_ACCENT_HOVER,
+					COL_ACCENT_CLICK,
+				)
+				rl.DrawCircleV(circle_center_left, 14, background)
+				if state.timer.running {
+					draw_atlas_sprite_v(
+						circle_center_left,
+						{0.5, 0.5},
+						atlas,
+						.Header,
+						.Pause,
+						COL_BACKGROUND,
+					)
+				} else {
+					draw_atlas_sprite_v(
+						circle_center_left,
+						{0.45, 0.5},
+						atlas,
+						.Header,
+						.Play,
+						COL_BACKGROUND,
+					)
+				}
+
+				if signal == .Click {
+					app_timer_toggle(&state)
+				}
+			}
+
+			// Reset button
+			{
+				circle_center_right := circle_center
+				circle_center_right.x += 22
+
+				signal := circle_button(circle_center_right, 14, mouse)
+				outline := color_from_signal(
+					signal,
+					COL_BTN_OUTLINE,
+					COL_BTN_OUTLINE_HOVER,
+					COL_BTN_OUTLINE_CLICK,
+				)
+				background := color_from_signal(
+					signal,
+					COL_BTN_FILL,
+					COL_BTN_FILL_HOVER,
+					COL_BTN_FILL_CLICK,
+				)
+				icon := color_from_signal(
+					signal,
+					COL_BTN_ICON,
+					COL_BTN_ICON_HOVER,
+					COL_BTN_ICON_CLICK,
+				)
+
+				rl.DrawCircleV(circle_center_right, 15, outline)
+				rl.DrawCircleV(circle_center_right, 14, background)
+				draw_atlas_sprite_v(
+					circle_center_right,
+					{0.5, 0.5},
+					atlas,
+					.Header,
+					.Reset,
+					icon,
+				)
+
+				if signal == .Click {
+					app_timer_pause(&state)
+					app_timer_reset(&state, 20 * time.Second)
+				}
+			}
+
 			chrome_button(
 				{f32(window_width) - CHROME_BUTTON_WIDTH, 0},
 				atlas,
@@ -144,21 +219,6 @@ main :: proc() {
 				mouse,
 			)
 
-			circle_center := rl.Vector2{center.x, f32(window_height) - 16 - 14}
-			circle_center_left := circle_center
-			circle_center_left.x -= 22
-			rl.DrawCircleV(circle_center_left, 14, COL_ACCENT)
-			draw_atlas_sprite_v(circle_center_left, {0.45, 0.5}, atlas, .Header, .Play, COL_BACKGROUND)
-
-			circle_center_right := circle_center
-			circle_center_right.x += 22
-			rl.DrawCircleV(circle_center_right, 15, COL_BTN_OUTLINE)
-			rl.DrawCircleV(circle_center_right, 14, COL_BTN_FILL)
-			draw_atlas_sprite_v(circle_center_right, {0.5, 0.5}, atlas, .Header, .Reset, COL_BTN_ICON)
-
-
-
-			if rl.IsKeyDown(.GRAVE) do draw_atlas(0, 0, atlas)
 			rl.EndShaderMode()
 		}
 		rl.EndDrawing()
@@ -261,6 +321,24 @@ draw_atlas :: proc(x, y: i32, atlas: Atlas) {
 }
 
 
+measure_clock_size :: proc(
+	atlas: Atlas,
+	font_size: Font_Size,
+) -> (
+	clock_size: rl.Vector2,
+	individual_number_rect, individual_colon_rect: Texture_Rect,
+) {
+	font := get_font_from_size(atlas, font_size)
+
+	individual_number_rect = font[.Zero]
+	individual_colon_rect = font[.Colon]
+	clock_size = rl.Vector2 {
+		f32(individual_number_rect.w) * 6 + f32(individual_colon_rect.w) * 2,
+		f32(individual_number_rect.h),
+	}
+	return
+}
+
 // TODO: Add minus sign for negative and add the sprite to the atlas
 draw_clock :: proc(
 	pos, alignement: rl.Vector2,
@@ -271,12 +349,7 @@ draw_clock :: proc(
 ) {
 	font := get_font_from_size(atlas, font_size)
 
-	// Sizes
-	number_rect := font[.Zero]
-	colon_rect := font[.Colon]
-
-
-	clock_size := rl.Vector2{f32(number_rect.w) * 6 + f32(colon_rect.w) * 2, f32(number_rect.h)}
+	clock_size, number_rect, colon_rect := measure_clock_size(atlas, font_size)
 
 	offset := rl.Vector2 {
 		lerp_f32(0, clock_size.x, alignement.x),
@@ -345,4 +418,75 @@ chrome_button :: proc(
 	icon_rectangle = center_rectangle(button_rectangle, icon_rectangle)
 
 	draw_atlas_sprite(icon_rectangle.x, icon_rectangle.y, atlas, .Header, key, COL_TEXT_PRIMARY)
+}
+
+draw_rounded_rectangle :: proc(
+	pos, alignement, size: rl.Vector2,
+	corner_radius: f32,
+	color: rl.Color,
+) {
+	if size.x == 0 || size.y == 0 do return
+
+	pos := pos - (size * alignement)
+	rect := rl.Rectangle {
+		x      = pos.x,
+		y      = pos.y,
+		width  = size.x,
+		height = size.y,
+	}
+	roundness := min(1, 2 * max(corner_radius / size.x, corner_radius / size.y))
+	rl.DrawRectangleRounded(rect, roundness, 24, color)
+}
+
+formated_from_time :: proc(t: time.Time) -> (result: Formated_Timer) {
+	date_time, ok := time.time_to_datetime(t)
+	reg, r_ok := timezone.region_load("local") // needs freeing, only really needs to be done once
+	defer timezone.region_destroy(reg)
+	date_time, ok = timezone.datetime_to_tz(date_time, reg)
+	assert(ok && r_ok, "There is a time issue")
+
+	timer :=
+		time.Duration(date_time.hour) * time.Hour +
+		time.Duration(date_time.minute) * time.Minute +
+		time.Duration(date_time.second) * time.Second
+	result = formated_from_duration(timer)
+	return
+}
+
+Signal :: enum {
+	None,
+	Hovered,
+	Click,
+	Down,
+}
+
+circle_button :: proc(pos: rl.Vector2, radius: f32, mouse: rl.Vector2) -> Signal {
+
+	offset := mouse - pos
+	distance := math.sqrt(offset.x * offset.x + offset.y * offset.y)
+
+	if distance < radius {
+		if rl.IsMouseButtonDown(.LEFT) {
+			if rl.IsMouseButtonPressed(.LEFT) {
+				return .Click
+			}
+			return .Down
+		}
+		return .Hovered
+	}
+	return .None
+}
+
+color_from_signal :: proc(signal: Signal, none, hovered, clicked: rl.Color) -> rl.Color {
+	switch signal {
+	case .None:
+		return none
+	case .Hovered:
+		return hovered
+	case .Click:
+		fallthrough
+	case .Down:
+		return clicked
+	}
+	return none
 }
