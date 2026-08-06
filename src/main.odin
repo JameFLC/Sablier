@@ -1,9 +1,9 @@
 package main
 
-import "core:encoding/entity"
 import "core:fmt"
 import "core:math"
 import "core:mem"
+import "core:strings"
 import "core:time"
 import "core:time/timezone"
 
@@ -86,6 +86,16 @@ main :: proc() {
 			app_reset(&state)
 			app_timer_set_duration(&state, 20 * time.Second)
 		}
+
+		if rl.IsKeyPressed(.TAB) {
+			shift := rl.IsKeyDown(.LEFT_SHIFT) || rl.IsKeyDown(.RIGHT_SHIFT)
+			app_set_focus(&state, .Previous if shift else .Next, true)
+		}
+
+		if rl.IsMouseButtonDown(.LEFT) {
+			app_set_focus(&state, .Current, false)
+		}
+
 		center := rl.Vector2{f32(window_width) / 2, f32(window_height) / 2}
 
 		////////////////////////////////////////////////////////////////////////////////
@@ -110,7 +120,7 @@ main :: proc() {
 			)
 
 			edit_mode := state.mode == .Edit
-			
+
 			_ = ease.flux_to(
 				&flux,
 				&edit_box_tween,
@@ -269,7 +279,7 @@ main :: proc() {
 			circle_center_right.x += 44
 			// Pause button
 			{
-				signal := circle_button(circle_center_left, 14, mouse)
+				signal := circle_button(state, .Play ,circle_center_left, 14, mouse)
 				background := color_from_signal(
 					signal,
 					COL_ACCENT,
@@ -297,6 +307,11 @@ main :: proc() {
 					)
 				}
 
+				if state.focused == .Play && state.focus_visible {
+					rl.DrawRing(circle_center_left, 14, 16, 0, 360, 24, COL_BACKGROUND)
+					rl.DrawRing(circle_center_left, 15.5, 17, 0, 360, 24, COL_TEXT_PRIMARY)
+				}
+
 				if signal == .Click {
 					app_timer_toggle(&state)
 				}
@@ -305,7 +320,7 @@ main :: proc() {
 			// Reset button
 			{
 
-				signal := circle_button(circle_center_right, 14, mouse)
+				signal := circle_button(state, .Reset ,circle_center_right, 14, mouse)
 				outline := color_from_signal(
 					signal,
 					COL_BTN_OUTLINE,
@@ -329,6 +344,11 @@ main :: proc() {
 				rl.DrawCircleV(circle_center_right, 14, background)
 				draw_atlas_sprite_v(circle_center_right, {0.5, 0.5}, atlas, .Header, .Reset, icon)
 
+				if state.focused == .Reset && state.focus_visible {
+					rl.DrawRing(circle_center_right, 14, 16, 0, 360, 24, COL_BACKGROUND)
+					rl.DrawRing(circle_center_right, 15.5, 17, 0, 360, 24, COL_TEXT_PRIMARY)
+				}
+
 				if signal == .Click {
 					app_timer_pause(&state)
 					app_reset(&state)
@@ -351,6 +371,12 @@ main :: proc() {
 			)
 
 			rl.EndShaderMode()
+
+			c_text := strings.clone_to_cstring(
+				fmt.tprintf("e:%v\nb:%v", state.focused, state.focus_visible),
+				context.temp_allocator,
+			)
+			rl.DrawText(c_text, 0, 0, 20, rl.WHITE)
 		}
 		rl.EndDrawing()
 
@@ -594,7 +620,7 @@ Signal :: enum {
 	Down,
 }
 
-circle_button :: proc(pos: rl.Vector2, radius: f32, mouse: rl.Vector2) -> Signal {
+circle_button :: proc(state: App_State, id: Focus_ID, pos: rl.Vector2, radius: f32, mouse: rl.Vector2) -> Signal {
 	offset := mouse - pos
 	distance := math.sqrt(offset.x * offset.x + offset.y * offset.y)
 	if distance < radius {
@@ -606,6 +632,13 @@ circle_button :: proc(pos: rl.Vector2, radius: f32, mouse: rl.Vector2) -> Signal
 		}
 		return .Hovered
 	}
+
+	if id == state.focused {
+		if rl.IsKeyPressed(.ENTER) || rl.IsKeyPressed(.KP_ENTER) {
+			return .Click
+		}
+	}
+
 	return .None
 }
 
