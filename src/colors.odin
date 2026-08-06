@@ -11,7 +11,8 @@ COL_ACCENT :: rl.Color{255, 216, 145, 255} //            #ffd891
 COL_ACCENT_HOVER :: rl.Color{219, 186, 125, 255} //      #dbba7d
 COL_ACCENT_CLICK :: rl.Color{184, 159, 113, 255} //      #b89f71
 
-COL_PROGRESS_GRAY :: rl.Color{76, 76, 76, 255} //        #4c4c4c
+COL_PROGRESS :: rl.Color{76, 76, 76, 255} //             #4c4c4c
+COL_PROGRESS_INACTIVE :: rl.Color{145, 145, 145, 255} // #919191
 
 COL_BTN_FILL :: rl.Color{59, 59, 59, 255} //             #3b3b3b
 COL_BTN_FILL_HOVER :: rl.Color{71, 71, 71, 255} //       #474747

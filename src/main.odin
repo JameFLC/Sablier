@@ -1,5 +1,6 @@
 package main
 
+import "core:encoding/entity"
 import "core:fmt"
 import "core:math"
 import "core:mem"
@@ -7,6 +8,13 @@ import "core:time"
 import "core:time/timezone"
 
 import rl "vendor:raylib"
+
+import "core:math/ease"
+
+MILLISECOND :: time.Millisecond
+SECOND :: time.Second
+MINUTE :: time.Minute
+HOUR :: time.Hour
 
 main :: proc() {
 	when ODIN_DEBUG {
@@ -40,13 +48,24 @@ main :: proc() {
 	current_font: Font_Size
 
 	state: App_State
-	base_duration := 0 * time.Hour + 2 * time.Minute + 30 * time.Second
-	base_duration = 10 * time.Second
-	app_timer_reset(&state, base_duration)
-	app_timer_play(&state)
+	base_duration := 5 * SECOND
+	app_timer_set_duration(&state, base_duration)
+
+	noise_texture := rl.LoadTexture("./res/AcrylicNoise.png")
+
+	flux := ease.flux_init(f32, 16)
+
+	was_running, toggled: bool
+
+	edit_box_tween: f32
+	countdown_progress_alpha_tween: f32
+	countdown_progress_transform_tween: f32
+	pause_progress_color_tween: f32
+	over_background_tween: f32
+
+	last_timer_mode := state.mode
 
 	tick: int
-
 	for !rl.WindowShouldClose() {
 
 		if rl.IsWindowResized() {
@@ -54,53 +73,169 @@ main :: proc() {
 			window_height = rl.GetScreenHeight()
 		}
 
+		last_timer_mode = state.mode
+		app_update(&state)
+
+		mouse := rl.GetMousePosition()
+
+		if rl.IsKeyPressed(.SPACE) {
+			app_timer_toggle(&state)
+		}
+
+		if rl.IsKeyPressed(.R) {
+			app_reset(&state)
+			app_timer_set_duration(&state, 20 * time.Second)
+		}
 		center := rl.Vector2{f32(window_width) / 2, f32(window_height) / 2}
+
+		////////////////////////////////////////////////////////////////////////////////
+		//// Easing animation
+		{
+			use_accent_color := state.timer.running
+			_ = ease.flux_to(
+				&flux,
+				&pause_progress_color_tween,
+				1 if use_accent_color else 0,
+				.Circular_Out,
+				200 * MILLISECOND,
+			)
+
+			apearing := state.mode == .Over
+			_ = ease.flux_to(
+				&flux,
+				&over_background_tween,
+				1 if apearing else 0,
+				.Circular_Out if apearing else .Cubic_Out,
+				(600 if apearing else 300) * MILLISECOND,
+			)
+
+			edit_mode := state.mode == .Edit
+			
+			_ = ease.flux_to(
+				&flux,
+				&edit_box_tween,
+				1 if edit_mode else 0,
+				.Circular_Out if edit_mode else .Cubic_Out,
+				1200 * MILLISECOND if edit_mode else 600 * MILLISECOND,
+			)
+
+			timer_mode := state.mode != .Edit
+
+			_ = ease.flux_to(
+				&flux,
+				&countdown_progress_alpha_tween,
+				1 if timer_mode else 0,
+				.Circular_Out if timer_mode else .Circular_Out,
+				600 * MILLISECOND if timer_mode else 200 * MILLISECOND,
+			)
+
+			_ = ease.flux_to(
+				&flux,
+				&countdown_progress_transform_tween,
+				1 if timer_mode else 0,
+				.Circular_Out if timer_mode else .Circular_Out,
+				1200 * MILLISECOND if timer_mode else 1200 * MILLISECOND,
+			)
+		}
+		////////////////////////////////////////////////////////////////////////////////
 
 		rl.BeginDrawing()
 		{
 			rl.ClearBackground(COL_BACKGROUND)
-			mouse := rl.GetMousePosition()
 
-			remaining := app_remaining_time(&state)
-			end_time := app_end_time(&state)
 
-			if rl.IsKeyPressed(.SPACE) {
-				app_timer_toggle(&state)
+			rl.BeginBlendMode(.ALPHA) // Usefull for overlay textures.
+
+
+			texture_offset := rl.Vector2 {
+				f32((tick / 10 * 4152) % 6789),
+				f32((tick / 10 * 4152) % 6789),
 			}
+
+
+			rl.DrawTextureRec(
+				noise_texture,
+				{
+					0 + texture_offset.x,
+					0 + texture_offset.y,
+					f32(window_width),
+					f32(window_height),
+				},
+				{},
+				set_alpha({65, 65, 65, 55}, over_background_tween),
+			)
+			rl.DrawRectangleGradientV(
+				0,
+				0,
+				window_width,
+				window_height,
+				{255, 216, 145, 0},
+				set_alpha({255, 253, 218, 100}, over_background_tween),
+			)
+
 
 			// Render Icons from atlas
 			rl.BeginShaderMode(text_shader)
 			{
+				remaining := app_remaining_time(&state)
 
-				EDIT_MODE :: false
-				if EDIT_MODE {
-					draw_rounded_rectangle(center, {0.5, 0.5}, {160, 48}, 4, COL_EDIT_OUTLINE_1)
-					draw_rounded_rectangle(center, {0.5, 0.5}, {158, 46}, 3, COL_EDIT_BACKGROUND)
+				{ 	// Timer
+					origin := center
+					origin.y -= countdown_progress_transform_tween * 5
+					{ 	// Edit box
+						draw_rounded_rectangle(
+							center,
+							{0.5, 0.5},
+							{160, 48},
+							4,
+							set_alpha(COL_EDIT_OUTLINE_1, edit_box_tween),
+						)
+						draw_rounded_rectangle(
+							center,
+							{0.5, 0.5},
+							{158, 46},
+							3,
+							set_alpha(COL_EDIT_BACKGROUND, edit_box_tween),
+						)
+					}
 
-				} else {
 					center_clock_size, _, _ := measure_clock_size(atlas, .Regular)
+					{ // Progress bar
+						alpha := countdown_progress_alpha_tween
+						draw_rounded_rectangle(
+							origin + {0, center_clock_size.y / 2 + 8},
+							{0.5, 0.5},
+							{center_clock_size.x, 2},
+							2,
+							set_alpha(COL_PROGRESS, alpha),
+						)
 
-					draw_rounded_rectangle(
-						center + {0, center_clock_size.y / 2 + 8},
+						remaining_fraction := max(0, (f32(remaining) / f32(state.duration)))
+						fill_color := lerp_color(
+							COL_PROGRESS_INACTIVE,
+							COL_ACCENT,
+							pause_progress_color_tween,
+						)
+						if remaining_fraction > 0 {
+							draw_rounded_rectangle(
+								origin + {center_clock_size.x / 2, center_clock_size.y / 2 + 8},
+								{1, 0.5},
+								{center_clock_size.x * remaining_fraction, 3},
+								2,
+								set_alpha(fill_color, alpha),
+							)
+						}
+					}
+
+					draw_clock(
+						origin,
 						{0.5, 0.5},
-						{center_clock_size.x, 2},
-						2,
-						COL_PROGRESS_GRAY,
+						atlas,
+						.Regular,
+						formated_from_duration(remaining),
+						COL_TEXT_PRIMARY,
 					)
-
-					remaining_fraction := max(0, (f32(remaining) / f32(state.duration)))
-					if remaining_fraction > 0 do draw_rounded_rectangle(center + {center_clock_size.x / 2, center_clock_size.y / 2 + 8}, {1, 0.5}, {center_clock_size.x * remaining_fraction, 3}, 2, COL_ACCENT)
 				}
-
-				// Center Clock
-				draw_clock(
-					center,
-					{0.5, 0.5},
-					atlas,
-					.Regular,
-					formated_from_duration(remaining),
-					COL_TEXT_PRIMARY,
-				)
 
 				// Top Clock
 				draw_clock(
@@ -118,17 +253,22 @@ main :: proc() {
 					{0.5, 0},
 					atlas,
 					.Secondary,
-					formated_from_time(end_time),
+					formated_from_time(state.end_time),
 					COL_TEXT_SECONDARY,
 				)
 			}
 
+			bottom_buttons_horizontal_offset: f32 = -22
+			// bottom_buttons_horizontal_offset = lerp_f32(-22, 0, tween)
+
 			circle_center := rl.Vector2{center.x, f32(window_height) - 16 - 14}
+			circle_center_left := circle_center
+			circle_center_left.x += bottom_buttons_horizontal_offset
+
+			circle_center_right := circle_center_left
+			circle_center_right.x += 44
 			// Pause button
 			{
-				circle_center_left := circle_center
-				circle_center_left.x -= 22
-
 				signal := circle_button(circle_center_left, 14, mouse)
 				background := color_from_signal(
 					signal,
@@ -164,8 +304,6 @@ main :: proc() {
 
 			// Reset button
 			{
-				circle_center_right := circle_center
-				circle_center_right.x += 22
 
 				signal := circle_button(circle_center_right, 14, mouse)
 				outline := color_from_signal(
@@ -189,18 +327,11 @@ main :: proc() {
 
 				rl.DrawCircleV(circle_center_right, 15, outline)
 				rl.DrawCircleV(circle_center_right, 14, background)
-				draw_atlas_sprite_v(
-					circle_center_right,
-					{0.5, 0.5},
-					atlas,
-					.Header,
-					.Reset,
-					icon,
-				)
+				draw_atlas_sprite_v(circle_center_right, {0.5, 0.5}, atlas, .Header, .Reset, icon)
 
 				if signal == .Click {
 					app_timer_pause(&state)
-					app_timer_reset(&state, 20 * time.Second)
+					app_reset(&state)
 				}
 			}
 
@@ -224,6 +355,10 @@ main :: proc() {
 		rl.EndDrawing()
 
 		tick += 1
+
+		toggled = was_running != state.timer.running
+		was_running = state.timer.running
+		ease.flux_update(&flux, f64(rl.GetFrameTime()))
 
 		free_all(context.temp_allocator)
 	}
@@ -385,7 +520,6 @@ draw_clock :: proc(
 
 }
 
-lerp_f32 :: proc "contextless" (a, b: f32, t: $E) -> (x: f32) {return a * (1 - t) + b * t}
 
 rectangle_from_texture_rect :: proc(rect: Texture_Rect) -> rl.Rectangle {
 	return {x = f32(rect.x), y = f32(rect.y), width = f32(rect.w), height = f32(rect.h)}
@@ -446,9 +580,9 @@ formated_from_time :: proc(t: time.Time) -> (result: Formated_Timer) {
 	assert(ok && r_ok, "There is a time issue")
 
 	timer :=
-		time.Duration(date_time.hour) * time.Hour +
-		time.Duration(date_time.minute) * time.Minute +
-		time.Duration(date_time.second) * time.Second
+		time.Duration(date_time.hour) * HOUR +
+		time.Duration(date_time.minute) * MINUTE +
+		time.Duration(date_time.second) * SECOND
 	result = formated_from_duration(timer)
 	return
 }
@@ -461,10 +595,8 @@ Signal :: enum {
 }
 
 circle_button :: proc(pos: rl.Vector2, radius: f32, mouse: rl.Vector2) -> Signal {
-
 	offset := mouse - pos
 	distance := math.sqrt(offset.x * offset.x + offset.y * offset.y)
-
 	if distance < radius {
 		if rl.IsMouseButtonDown(.LEFT) {
 			if rl.IsMouseButtonPressed(.LEFT) {
@@ -489,4 +621,32 @@ color_from_signal :: proc(signal: Signal, none, hovered, clicked: rl.Color) -> r
 		return clicked
 	}
 	return none
+}
+
+lerp_f32 :: proc "contextless" (a, b: f32, t: $E) -> (x: f32) {return a * (1 - t) + b * t}
+
+lerp_color :: proc "contextless" (a, b: rl.Color, t: $E) -> (x: rl.Color) {
+	x.r = cast(u8)(f32(a.r) * (1 - t) + f32(b.r) * t)
+	x.g = cast(u8)(f32(a.g) * (1 - t) + f32(b.g) * t)
+	x.b = cast(u8)(f32(a.b) * (1 - t) + f32(b.b) * t)
+	x.a = cast(u8)(f32(a.a) * (1 - t) + f32(b.a) * t)
+	return
+}
+
+
+set_alpha_u8 :: proc(color: rl.Color, a: u8) -> rl.Color {
+	color := color
+	color.a = u8((f32(a) * f32(color.a) / 255) * 255)
+	return color
+}
+
+set_alpha_f32 :: proc(color: rl.Color, a: f32) -> rl.Color {
+	color := color
+	color.a = u8((a * f32(color.a) / 255) * 255)
+	return color
+}
+
+set_alpha :: proc {
+	set_alpha_u8,
+	set_alpha_f32,
 }
