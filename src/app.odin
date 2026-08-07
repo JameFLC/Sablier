@@ -45,8 +45,10 @@ App_State :: struct {
 	// App state
 	end_time:      time.Time, //     Projected or actual time the timer will end
 	focused:         Focus_ID, //         Which "widget" is focused
-	focus_command: Focus_Command, // Command to take into account on the next udpate cycle
 	focus_visible: bool, //          Should the focused "widget" display its focused state
+	
+	focus_command: Focus_Command, // Command to take into account on the next udpate cycle
+	focus_visibility_command : bool // Visibility to take into account on the nest update cycle
 }
 
 ////////////////////////////////////////////////////////////////////////////////
@@ -92,7 +94,7 @@ app_update_end_time :: proc(state: ^App_State) {
 
 app_set_focus :: proc(state: ^App_State, command: Focus_Command, focus_visible: bool) {
 	state.focus_command = command
-	state.focus_visible = focus_visible
+	state.focus_visibility_command = focus_visible
 }
 
 ////////////////////////////////////////////////////////////////////////////////
@@ -162,6 +164,7 @@ app_update :: proc(state: ^App_State) {
 		}
 	}
 	state.focus_command = Relative_Focus.Current
+	state.focus_visible = state.focus_visibility_command
 }
 
 app_reset :: proc(state: ^App_State) {

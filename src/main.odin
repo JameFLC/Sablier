@@ -372,11 +372,11 @@ main :: proc() {
 
 			rl.EndShaderMode()
 
-			c_text := strings.clone_to_cstring(
-				fmt.tprintf("e:%v\nb:%v", state.focused, state.focus_visible),
-				context.temp_allocator,
-			)
-			rl.DrawText(c_text, 0, 0, 20, rl.WHITE)
+			// c_text := strings.clone_to_cstring(
+			// 	fmt.tprintf("e:%v\nb:%v", state.focused, state.focus_visible),
+			// 	context.temp_allocator,
+			// )
+			// rl.DrawText(c_text, 0, 0, 20, rl.WHITE)
 		}
 		rl.EndDrawing()
 
