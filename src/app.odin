@@ -49,6 +49,8 @@ App_State :: struct {
 	
 	focus_command: Focus_Command, // Command to take into account on the next udpate cycle
 	focus_visibility_command : bool // Visibility to take into account on the nest update cycle
+
+	// Would be nice to be able to save presets with something like shift+[1..0] and set the presets with alt+[1..0]
 }
 
 ////////////////////////////////////////////////////////////////////////////////
