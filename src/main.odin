@@ -84,7 +84,9 @@ main :: proc() {
 
 		if rl.IsKeyPressed(.R) {
 			app_reset(&state)
-			app_timer_set_duration(&state, 20 * time.Second)
+			if rl.IsKeyDown(.LEFT_ALT) || rl.IsKeyDown(.RIGHT_ALT) {
+				app_timer_set_duration(&state, 20 * time.Second)
+			}
 		}
 
 		if rl.IsKeyPressed(.TAB) {
@@ -96,11 +98,24 @@ main :: proc() {
 			app_set_focus(&state, .Current, false)
 		}
 
+		// TODO: It would be nice to open a readme.md when pressing ctrl+h with informations:
+		// - key_bindings
+		// - customization guide
+		
+		// TODO: At some point it could be nice to have something like a settings.ini to do customization
+		// - Accent color ??
+		// - Key binding ??
+		// - Animation settings ??
+
 		center := rl.Vector2{f32(window_width) / 2, f32(window_height) / 2}
 
 		////////////////////////////////////////////////////////////////////////////////
 		//// Easing animation
 		{
+			// TODO: This is not technically the best because I think that the tweens are reset each frame
+			// need to make an auto tweener that reset the tween only on value change, could be done with
+			// a wrapper around flux or fully custom, don't know
+
 			use_accent_color := state.timer.running
 			_ = ease.flux_to(
 				&flux,
