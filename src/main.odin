@@ -10,6 +10,8 @@ import rl "vendor:raylib"
 
 import "core:math/ease"
 
+import "tween"
+
 MILLISECOND :: time.Millisecond
 SECOND :: time.Second
 MINUTE :: time.Minute
@@ -47,22 +49,22 @@ main :: proc() {
 	current_font: Font_Size
 
 	state := make_app()
-
+	app_timer_set_duration(&state, 10 * SECOND)
 	noise_texture := rl.LoadTexture("./res/AcrylicNoise.png")
-
-	flux := ease.flux_init(f32, 16)
 
 	was_running, toggled: bool
 
-	edit_box_tween: f32
-	reset_button_tween: f32 = 1
-	countdown_progress_alpha_tween: f32
-	countdown_progress_transform_tween: f32
-	pause_progress_color_tween: f32
-	over_background_tween: f32
+	pause_progress_color_tween := tween.make()
+	over_background_tween := tween.make()
+	timer_transform_tween := tween.make()
+	edit_box_alpha_tween := tween.make(1)
+
+	countdown_progress_alpha_tween := tween.make()
+	button_centering_tween := tween.make(1)
+	reset_button_opacity_tween := tween.make()
+
 
 	last_timer_mode := state.mode
-
 	tick: int
 	for !rl.WindowShouldClose() {
 
@@ -93,37 +95,25 @@ main :: proc() {
 			key:   rl.KeyboardKey,
 			value: Number_Key,
 		} {
-
-
-			// Zero
-			{.ZERO, .Zero},
+			{.ZERO, .Zero}, // Zero
 			{.KP_0, .Zero},
-			// One
-			{.ONE, .One},
+			{.ONE, .One}, // One
 			{.KP_1, .One},
-			// Two
-			{.TWO, .Two},
+			{.TWO, .Two}, // Two
 			{.KP_2, .Two},
-			// Three
-			{.THREE, .Three},
+			{.THREE, .Three}, // Three
 			{.KP_3, .Three},
-			// Four
-			{.FOUR, .Four},
+			{.FOUR, .Four}, // Four
 			{.KP_4, .Four},
-			// Five
-			{.FIVE, .Five},
+			{.FIVE, .Five}, // Five
 			{.KP_5, .Five},
-			// Six
-			{.SIX, .Six},
+			{.SIX, .Six}, // Six
 			{.KP_6, .Six},
-			// Seven
-			{.SEVEN, .Seven},
+			{.SEVEN, .Seven}, // Seven
 			{.KP_7, .Seven},
-			// Eight
-			{.EIGHT, .Eight},
+			{.EIGHT, .Eight}, // Eight
 			{.KP_8, .Eight},
-			// Nine
-			{.NINE, .Nine},
+			{.NINE, .Nine}, // Nine
 			{.KP_9, .Nine},
 		}
 		for timer_key in timer_key_map {
@@ -157,62 +147,57 @@ main :: proc() {
 		////////////////////////////////////////////////////////////////////////////////
 		//// Easing animation
 		{
-			// TODO: This is not technically the best because I think that the tweens are reset each frame
-			// need to make an auto tweener that reset the tween only on value change, could be done with
-			// a wrapper around flux or fully custom, don't know
-
 			use_accent_color := state.timer.running
-			_ = ease.flux_to(
-				&flux,
+			tween.to(
 				&pause_progress_color_tween,
 				1 if use_accent_color else 0,
+				.Circular_Out,
+				300 * MILLISECOND,
+			)
+			visible_background := state.mode == .Over
+			tween.to(
+				&over_background_tween,
+				1 if visible_background else 0,
+				.Circular_Out if visible_background else .Sine_In,
+				500 * MILLISECOND,
+			)
+			edit_mode := state.mode == .Edit
+			timer_mode := state.mode != .Edit
+
+			tween.to(
+				&timer_transform_tween,
+				0 if edit_mode else 1,
+				.Cubic_In_Out,
+				(400) * MILLISECOND,
+			)
+
+			tween.to(
+				&edit_box_alpha_tween,
+				0 if timer_mode else 1,
+				.Sine_Out if timer_mode else .Sine_Out,
+				(200 if timer_mode else 300) * MILLISECOND,
+				(0 if timer_mode else 400) * MILLISECOND,
+			)
+
+			tween.to(
+				&countdown_progress_alpha_tween,
+				1 if timer_mode else 0,
+				.Circular_Out if timer_mode else .Circular_Out,
+				(600 if timer_mode else 300) * MILLISECOND,
+			)
+
+			tween.to(
+				&button_centering_tween,
+				1 if edit_mode else 0,
 				.Circular_Out,
 				200 * MILLISECOND,
 			)
 
-			apearing := state.mode == .Over
-			_ = ease.flux_to(
-				&flux,
-				&over_background_tween,
-				1 if apearing else 0,
-				.Circular_Out if apearing else .Cubic_Out,
-				(600 if apearing else 300) * MILLISECOND,
-			)
-
-			edit_mode := state.mode == .Edit
-
-			_ = ease.flux_to(
-				&flux,
-				&reset_button_tween,
-				1 if edit_mode else 0,
-				.Circular_Out if edit_mode else .Cubic_Out,
-				1200 * MILLISECOND if edit_mode else 600 * MILLISECOND,
-			)
-
-			_ = ease.flux_to(
-				&flux,
-				&edit_box_tween,
+			tween.to(
+				&reset_button_opacity_tween,
 				0 if edit_mode else 1,
-				.Circular_Out if edit_mode else .Circular_Out,
-				300 * MILLISECOND if edit_mode else 300 * MILLISECOND,
-			)
-
-			timer_mode := state.mode != .Edit
-
-			_ = ease.flux_to(
-				&flux,
-				&countdown_progress_alpha_tween,
-				1 if timer_mode else 0,
-				.Circular_Out if timer_mode else .Circular_Out,
-				600 * MILLISECOND if timer_mode else 200 * MILLISECOND,
-			)
-
-			_ = ease.flux_to(
-				&flux,
-				&countdown_progress_transform_tween,
-				1 if timer_mode else 0,
-				.Circular_Out if timer_mode else .Circular_Out,
-				1200 * MILLISECOND if timer_mode else 1200 * MILLISECOND,
+				.Circular_Out,
+				(400 if !edit_mode else 300) * MILLISECOND,
 			)
 		}
 		////////////////////////////////////////////////////////////////////////////////
@@ -228,6 +213,7 @@ main :: proc() {
 					f32((tick / 10 * 4152) % 6789),
 				}
 
+				background_alpha := tween.value(over_background_tween)
 				rl.DrawTextureRec(
 					noise_texture,
 					{
@@ -237,7 +223,7 @@ main :: proc() {
 						f32(window_height),
 					},
 					{},
-					set_alpha({65, 65, 65, 55}, over_background_tween),
+					set_alpha({65, 65, 65, 55}, background_alpha),
 				)
 				rl.DrawRectangleGradientV(
 					0,
@@ -245,7 +231,7 @@ main :: proc() {
 					window_width,
 					window_height,
 					{255, 216, 145, 0},
-					set_alpha({255, 253, 218, 100}, over_background_tween),
+					set_alpha({255, 253, 218, 100}, background_alpha),
 				)
 			}
 
@@ -256,28 +242,29 @@ main :: proc() {
 				// Timer
 				{
 					origin := center
-					origin.y -= countdown_progress_transform_tween * 5
+					origin.y -= tween.value(timer_transform_tween) * 5
+					// Edit box background
 					{
-						// Edit box background
 						draw_rounded_rectangle(
-							center,
+							origin,
 							{0.5, 0.5},
 							{160, 48},
 							4,
-							set_alpha(COL_EDIT_OUTLINE_1, reset_button_tween),
+							set_alpha(COL_EDIT_OUTLINE_1, tween.value(edit_box_alpha_tween)), // TODO: This is not the rith tween
 						)
 						draw_rounded_rectangle(
-							center,
+							origin,
 							{0.5, 0.5},
 							{158, 46},
 							3,
-							set_alpha(COL_EDIT_BACKGROUND, reset_button_tween),
+							set_alpha(COL_EDIT_BACKGROUND, tween.value(edit_box_alpha_tween)), // TODO: This is not the rith tween
 						)
 					}
 
 					center_clock_size, _, _ := measure_clock_size(atlas, .Regular)
-					{ 	// Progress bar
-						alpha := countdown_progress_alpha_tween
+					// Progress bar
+					{
+						alpha := tween.value(countdown_progress_alpha_tween)
 						draw_rounded_rectangle(
 							origin + {0, center_clock_size.y / 2 + 8},
 							{0.5, 0.5},
@@ -290,7 +277,7 @@ main :: proc() {
 						fill_color := lerp_color(
 							COL_PROGRESS_INACTIVE,
 							COL_ACCENT,
-							pause_progress_color_tween,
+							tween.value(pause_progress_color_tween),
 						)
 						if remaining_fraction > 0 {
 							draw_rounded_rectangle(
@@ -338,7 +325,11 @@ main :: proc() {
 			}
 
 			bottom_buttons_horizontal_offset: f32 = -22
-			bottom_buttons_horizontal_offset = lerp_f32(-22, 0, reset_button_tween)
+			bottom_buttons_horizontal_offset = lerp_f32(
+				-22,
+				0,
+				tween.value(button_centering_tween),
+			)
 
 			circle_center := rl.Vector2{center.x, f32(window_height) - 16 - 14}
 			circle_center_left := circle_center
@@ -392,27 +383,29 @@ main :: proc() {
 
 				if state.mode == .Edit do signal = .None // Disable the reset button before the start of the countdown
 
+				opacity := tween.value(reset_button_opacity_tween)
+
 				outline := color_from_signal(
 					signal,
 					COL_BTN_OUTLINE,
 					COL_BTN_OUTLINE_HOVER,
 					COL_BTN_OUTLINE_CLICK,
 				)
-				outline = set_alpha(outline, 1 - reset_button_tween)
+				outline = set_alpha(outline, opacity)
 				background := color_from_signal(
 					signal,
 					COL_BTN_FILL,
 					COL_BTN_FILL_HOVER,
 					COL_BTN_FILL_CLICK,
 				)
-				background = set_alpha(background, 1 - reset_button_tween)
+				background = set_alpha(background, opacity)
 				icon := color_from_signal(
 					signal,
 					COL_BTN_ICON,
 					COL_BTN_ICON_HOVER,
 					COL_BTN_ICON_CLICK,
 				)
-				icon = set_alpha(icon, 1 - reset_button_tween)
+				icon = set_alpha(icon, opacity)
 
 				rl.DrawCircleV(circle_center_right, 15, outline)
 				rl.DrawCircleV(circle_center_right, 14, background)
@@ -446,13 +439,13 @@ main :: proc() {
 
 			rl.EndShaderMode()
 		}
+
 		rl.EndDrawing()
 
 		tick += 1
 
 		toggled = was_running != state.timer.running
 		was_running = state.timer.running
-		ease.flux_update(&flux, f64(rl.GetFrameTime()))
 
 		free_all(context.temp_allocator)
 	}
