@@ -181,7 +181,7 @@ app_update :: proc(state: ^App_State) {
 		}
 
 		edit_mode_nav_map := []Nav_Node {
-			{current = .Edit_H1, next = .Edit_H0, previous = .Reset},
+			{current = .Edit_H1, next = .Edit_H0, previous = .Play},
 			{current = .Edit_H0, next = .Edit_M1, previous = .Edit_H1},
 			{current = .Edit_M1, next = .Edit_M0, previous = .Edit_H0},
 			{current = .Edit_M0, next = .Edit_S1, previous = .Edit_M1},
