@@ -5,22 +5,36 @@ import "core:time"
 ////////////////////////////////////////////////////////////////////////////////
 //// Types
 
+None :: enum {
+	None,
+}
+
 Mode :: enum {
 	Edit,
 	CountDown,
 	Over,
 }
 
-// List of focusable "widgets"
-Focus_ID :: enum {
+// List of focusable numbers in the timer's clock
+Edit_Focus_ID :: enum {
 	Edit_H1, // _x:xx:xx
 	Edit_H0, // x_:xx:xx
 	Edit_M1, // xx:_x:xx
 	Edit_M0, // xx:x_:xx
 	Edit_S1, // xx:xx:_x
 	Edit_S0, // xx:xx:x_
+}
+
+// List of focusable regular buttons
+Control_Focus_ID :: enum {
 	Play, // Play/Pause button
 	Reset, // Reset Button
+}
+
+// List of focusable "widgets"
+Focus_ID :: union {
+	Edit_Focus_ID,
+	Control_Focus_ID,
 }
 
 // Relative focus commands
@@ -32,24 +46,32 @@ Relative_Focus :: enum {
 
 // Focus commands that can be either absolute or relative
 Focus_Command :: union {
-	Focus_ID,
+	Edit_Focus_ID,
+	Control_Focus_ID,
 	Relative_Focus,
+}
+
+// Commands for editing the timer's clock
+Number_Command :: union {
+	None,
+	Number_Key,
 }
 
 App_State :: struct {
 	// Time
-	duration:      time.Duration,
-	timer:         time.Stopwatch,
-	mode:          Mode,
+	duration:                 time.Duration,
+	timer:                    time.Stopwatch,
+	mode:                     Mode,
 
 	// App state
-	end_time:      time.Time, //     Projected or actual time the timer will end
-	focused:         Focus_ID, //         Which "widget" is focused
-	focus_visible: bool, //          Should the focused "widget" display its focused state
-	
-	focus_command: Focus_Command, // Command to take into account on the next udpate cycle
-	focus_visibility_command : bool // Visibility to take into account on the nest update cycle
+	end_time:                 time.Time, //     Projected or actual time the timer will end
+	focused:                  Focus_ID, //         Which "widget" is focused
+	focus_visible:            bool, //          Should the focused "widget" display its focused state
 
+	// App commands
+	focus_command:            Focus_Command, // Focus command to take into account on the next udpate cycle
+	focus_visibility_command: bool, // Visibility to take into account on the nest update cycle
+	number_command:           Number_Command, // Clock input command to take into account on the next update cycle
 	// Would be nice to be able to save presets with something like shift+[1..0] and set the presets with alt+[1..0]
 }
 
@@ -91,20 +113,57 @@ app_update_end_time :: proc(state: ^App_State) {
 	state.end_time = time.time_add(time.now(), app_remaining_time(state))
 }
 
+update_edit_duration :: proc(state: ^App_State, focus: Edit_Focus_ID, number: Number_Key) {
+	formated := formated_from_duration(state.duration)
+
+	switch focus {
+	case .Edit_H1:
+		formated.h1 = number
+	case .Edit_H0:
+		formated.h0 = number
+	case .Edit_M1:
+		formated.m1 = clamp_number_key(number, .Five)
+	case .Edit_M0:
+		formated.m0 = number
+	case .Edit_S1:
+		formated.s1 = clamp_number_key(number, .Five)
+	case .Edit_S0:
+		formated.s0 = number
+	}
+
+	state.duration = duration_from_formated(formated)
+	state.number_command = .None
+}
+
+
 ////////////////////////////////////////////////////////////////////////////////
-//// UI functions
+//// User Inputs
 
 app_set_focus :: proc(state: ^App_State, command: Focus_Command, focus_visible: bool) {
 	state.focus_command = command
 	state.focus_visibility_command = focus_visible
 }
 
+app_input_number :: proc(state: ^App_State, command: Number_Command) {
+	state.number_command = command
+}
+
 ////////////////////////////////////////////////////////////////////////////////
 //// General functions
 
+// Create an app state with default values
+make_app :: proc() -> (app: App_State) {
+	app_set_focus(&app, .Edit_H1, true)
+	return
+}
+
+// Update the internal of the app state
 app_update :: proc(state: ^App_State) {
 	if state.mode == .Edit {
-		if state.timer.running do state.mode = .CountDown
+		if state.timer.running {
+			state.mode = .CountDown
+			app_set_focus(state, .Play, false)
+		}
 	}
 
 	if state.mode != .Edit {
@@ -130,15 +189,21 @@ app_update :: proc(state: ^App_State) {
 			{current = .Play, next = .Reset, previous = .Edit_S0},
 			{current = .Reset, next = .Edit_H1, previous = .Play},
 		}
-		edit_default_focus := Focus_ID.Edit_H1
+		edit_default_focus: Focus_ID = .Edit_H1
 
 		countdown_mode_nav_map := []Nav_Node {
 			{current = .Play, next = .Reset, previous = .Reset},
 			{current = .Reset, next = .Play, previous = .Play},
 		}
-		countdown_default_focus := Focus_ID.Play
+		countdown_default_focus: Focus_ID = .Play
 
-		search_in_map :: proc(nav_map: []Nav_Node, focus: Focus_ID) -> (result: Nav_Node, ok: bool) {
+		search_in_map :: proc(
+			nav_map: []Nav_Node,
+			focus: Focus_ID,
+		) -> (
+			result: Nav_Node,
+			ok: bool,
+		) {
 			for node in nav_map {
 				if node.current == focus {
 					result = node
@@ -150,10 +215,10 @@ app_update :: proc(state: ^App_State) {
 		}
 
 		switch c in state.focus_command {
-		case Focus_ID:
-			{
-				state.focused = c
-			}
+		case Edit_Focus_ID:
+			state.focused = c
+		case Control_Focus_ID:
+			state.focused = c
 		case Relative_Focus:
 			nav_map := edit_mode_nav_map if state.mode == .Edit else countdown_mode_nav_map
 			node, found := search_in_map(nav_map, state.focused)
@@ -167,11 +232,26 @@ app_update :: proc(state: ^App_State) {
 	}
 	state.focus_command = Relative_Focus.Current
 	state.focus_visible = state.focus_visibility_command
+
+	if state.mode == .Edit {
+
+		switch f in state.focused {
+		case Control_Focus_ID:
+		case Edit_Focus_ID:
+			switch n in state.number_command {
+			case None:
+			case Number_Key:
+				update_edit_duration(state, f, n)
+				app_set_focus(state, .Next, true)
+			}
+		}
+	}
 }
 
 app_reset :: proc(state: ^App_State) {
 	app_timer_reset(state)
 	app_timer_set_duration(state, 0)
 	state.mode = .Edit
-	app_set_focus(state, .Edit_H1, true) // We want to focus the time edit or 
+	// app_set_focus(state, .Edit_H1, true) // We want to focus the time edit or
+	app_set_focus(state, .Edit_H1, true) // We want to focus the time edit or
 }
