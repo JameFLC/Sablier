@@ -49,7 +49,7 @@ main :: proc() {
 	current_font: Font_Size
 
 	state := make_app()
-	app_timer_set_duration(&state, 10 * SECOND)
+	// app_timer_set_duration(&state, 10 * SECOND)
 	noise_texture := rl.LoadTexture("./res/AcrylicNoise.png")
 
 	was_running, toggled: bool
@@ -58,11 +58,19 @@ main :: proc() {
 	over_background_tween := tween.make()
 	timer_transform_tween := tween.make()
 	edit_box_alpha_tween := tween.make(1)
+	edit_cursor_alpha_tween := tween.make(0.3)
 
 	countdown_progress_alpha_tween := tween.make()
 	button_centering_tween := tween.make(1)
 	reset_button_opacity_tween := tween.make()
 
+	end_time_clock_alpha_tween := tween.make()
+
+	pause_btn_color_tween := Button_Color_Tween{}
+
+	reset_btn_outl_tween := Button_Color_Tween{}
+	reset_btn_fill_tween := Button_Color_Tween{}
+	reset_btn_icon_tween := Button_Color_Tween{}
 
 	last_timer_mode := state.mode
 	tick: int
@@ -123,13 +131,22 @@ main :: proc() {
 			}
 		}
 
+		if rl.IsKeyPressed(.ENTER) || rl.IsKeyPressed(.KP_ENTER) {
+			if app_user_focusing_edit_box(&state) {
+				app_timer_play(&state)
+			}
+		}
+
 		if rl.IsKeyPressed(.R) {
 			app_reset(&state)
 		}
 
-		if rl.IsKeyPressed(.TAB) {
+		if is_key_ressed_repeat(.TAB) {
 			app_set_focus(&state, .Previous if shift else .Next, true)
 		}
+		if is_key_ressed_repeat(.RIGHT) do app_set_focus(&state, .Next, true)
+		if is_key_ressed_repeat(.LEFT) do app_set_focus(&state, .Previous, true)
+
 
 		if rl.IsMouseButtonDown(.LEFT) {
 			app_set_focus(&state, .Current, false)
@@ -167,8 +184,8 @@ main :: proc() {
 			tween.to(
 				&timer_transform_tween,
 				0 if edit_mode else 1,
-				.Cubic_In_Out,
-				(400) * MILLISECOND,
+				.Circular_Out if edit_mode else .Cubic_In_Out,
+				400 * MILLISECOND,
 			)
 
 			tween.to(
@@ -176,7 +193,13 @@ main :: proc() {
 				0 if timer_mode else 1,
 				.Sine_Out if timer_mode else .Sine_Out,
 				(200 if timer_mode else 300) * MILLISECOND,
-				(0 if timer_mode else 400) * MILLISECOND,
+				(0 if timer_mode else 300) * MILLISECOND,
+			)
+			tween.to(
+				&edit_cursor_alpha_tween,
+				0.3 if edit_mode else 0,
+				.Circular_Out,
+				200 * MILLISECOND,
 			)
 
 			tween.to(
@@ -197,7 +220,15 @@ main :: proc() {
 				&reset_button_opacity_tween,
 				0 if edit_mode else 1,
 				.Circular_Out,
-				(400 if !edit_mode else 300) * MILLISECOND,
+				(200 if edit_mode else 300) * MILLISECOND,
+			)
+			
+			tween.to(
+				&end_time_clock_alpha_tween,
+				0 if edit_mode else 1,
+				.Quadratic_In_Out,
+				(300 if edit_mode else 200) * MILLISECOND,
+				(0 if edit_mode else 50) * MILLISECOND,
 			)
 		}
 		////////////////////////////////////////////////////////////////////////////////
@@ -290,7 +321,14 @@ main :: proc() {
 						}
 					}
 					// Edit mode selection
-					draw_clock_selection(origin, {0.5, 0.5}, atlas, .Regular, state.focused)
+					draw_clock_selection(
+						origin,
+						{0.5, 0.5},
+						atlas,
+						.Regular,
+						state.focused,
+						edit_cursor_alpha_tween,
+					)
 
 					// Timer clock
 					draw_clock(
@@ -320,7 +358,7 @@ main :: proc() {
 					atlas,
 					.Secondary,
 					formated_from_time(state.end_time),
-					COL_TEXT_SECONDARY,
+					set_alpha(COL_TEXT_SECONDARY, tween.value(end_time_clock_alpha_tween)),
 				)
 			}
 
@@ -340,11 +378,12 @@ main :: proc() {
 			// Pause button
 			{
 				signal := circle_button(state, .Play, circle_center_left, 14, mouse)
-				background := color_from_signal(
+				background := animated_color_from_signal(
 					signal,
 					COL_ACCENT,
 					COL_ACCENT_HOVER,
 					COL_ACCENT_CLICK,
+					&pause_btn_color_tween,
 				)
 				rl.DrawCircleV(circle_center_left, 14, background)
 				if state.timer.running {
@@ -385,25 +424,28 @@ main :: proc() {
 
 				opacity := tween.value(reset_button_opacity_tween)
 
-				outline := color_from_signal(
+				outline := animated_color_from_signal(
 					signal,
 					COL_BTN_OUTLINE,
 					COL_BTN_OUTLINE_HOVER,
 					COL_BTN_OUTLINE_CLICK,
+					&reset_btn_outl_tween,
 				)
 				outline = set_alpha(outline, opacity)
-				background := color_from_signal(
+				background := animated_color_from_signal(
 					signal,
 					COL_BTN_FILL,
 					COL_BTN_FILL_HOVER,
 					COL_BTN_FILL_CLICK,
+					&reset_btn_fill_tween,
 				)
 				background = set_alpha(background, opacity)
-				icon := color_from_signal(
+				icon := animated_color_from_signal(
 					signal,
 					COL_BTN_ICON,
 					COL_BTN_ICON_HOVER,
 					COL_BTN_ICON_CLICK,
+					&reset_btn_icon_tween,
 				)
 				icon = set_alpha(icon, opacity)
 
@@ -566,6 +608,7 @@ draw_clock_selection :: proc(
 	atlas: Atlas,
 	font_size: Font_Size,
 	focused: Focus_ID,
+	alpha_tween: tween.Tween,
 ) {
 	clock_size, number_rect, colon_rect := measure_clock_size(atlas, font_size)
 
@@ -603,7 +646,7 @@ draw_clock_selection :: proc(
 		{},
 		{f32(number_rect.w) + 2, f32(number_rect.h) + 2},
 		4,
-		set_alpha(COL_ACCENT, 0.3),
+		set_alpha(COL_ACCENT, tween.value(alpha_tween)),
 	)
 }
 
@@ -768,6 +811,33 @@ color_from_signal :: proc(signal: Signal, none, hovered, clicked: rl.Color) -> r
 	return none
 }
 
+Button_Color_Tween :: struct {
+	hover, clicked: tween.Tween,
+}
+
+animated_color_from_signal :: proc(
+	signal: Signal,
+	none, hovered, clicked: rl.Color,
+	color_tween: ^Button_Color_Tween,
+) -> (
+	result: rl.Color,
+) {
+	is_hovered := signal == .Hovered || signal == .Click
+	is_clicked := signal == .Click
+	tween.to(&color_tween.hover, 1 if is_hovered else 0, .Linear, 100 * MILLISECOND)
+	tween.to(
+		&color_tween.clicked,
+		1 if is_clicked else 0,
+		.Linear,
+		(0 if is_clicked else 100) * MILLISECOND,
+		(0 if is_clicked else 20) * MILLISECOND,
+	)
+
+	result = lerp_color(none, hovered, tween.value(color_tween.hover))
+	result = lerp_color(result, clicked, tween.value(color_tween.clicked))
+	return
+}
+
 lerp_f32 :: proc "contextless" (a, b: f32, t: $E) -> (x: f32) {return a * (1 - t) + b * t}
 
 lerp_color :: proc "contextless" (a, b: rl.Color, t: $E) -> (x: rl.Color) {
@@ -794,4 +864,8 @@ set_alpha_f32 :: proc(color: rl.Color, a: f32) -> rl.Color {
 set_alpha :: proc {
 	set_alpha_u8,
 	set_alpha_f32,
+}
+
+is_key_ressed_repeat :: proc(key: rl.KeyboardKey) -> bool {
+	return rl.IsKeyPressed(key) || rl.IsKeyPressedRepeat(key)
 }

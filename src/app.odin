@@ -148,6 +148,15 @@ app_input_number :: proc(state: ^App_State, command: Number_Command) {
 	state.number_command = command
 }
 
+app_user_focusing_edit_box :: proc(state: ^App_State) -> (result: bool) {
+	#partial switch f in state.focused {
+		case Edit_Focus_ID:
+			result = true
+		
+	}
+	return
+}
+
 ////////////////////////////////////////////////////////////////////////////////
 //// General functions
 
