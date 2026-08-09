@@ -47,8 +47,6 @@ main :: proc() {
 	current_font: Font_Size
 
 	state := make_app()
-	base_duration := 5 * SECOND
-	app_timer_set_duration(&state, base_duration)
 
 	noise_texture := rl.LoadTexture("./res/AcrylicNoise.png")
 
@@ -57,7 +55,7 @@ main :: proc() {
 	was_running, toggled: bool
 
 	edit_box_tween: f32
-	reset_button_tween: f32
+	reset_button_tween: f32 = 1
 	countdown_progress_alpha_tween: f32
 	countdown_progress_transform_tween: f32
 	pause_progress_color_tween: f32
