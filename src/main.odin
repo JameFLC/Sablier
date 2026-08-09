@@ -44,10 +44,10 @@ main :: proc() {
 
 	atlas := make_atlas()
 
-	current_key: Key
+	current_key: Sprite_Key
 	current_font: Font_Size
 
-	state: App_State
+	state := make_app()
 	base_duration := 5 * SECOND
 	app_timer_set_duration(&state, base_duration)
 
@@ -82,6 +82,46 @@ main :: proc() {
 			app_timer_toggle(&state)
 		}
 
+		timer_key_map :: []struct{key: rl.KeyboardKey, value: Number_Key}{
+			// Zero
+			{.ZERO, .Zero},
+			{.KP_0, .Zero},
+			// One
+			{.ONE, .One},
+			{.KP_1, .One},
+			// Two
+			{.TWO, .Two},
+			{.KP_2, .Two},
+			// Three
+			{.THREE, .Three},
+			{.KP_3, .Three},
+			// Four
+			{.FOUR, .Four},
+			{.KP_4, .Four},
+			// Five
+			{.FIVE, .Five},
+			{.KP_5, .Five},
+			// Six
+			{.SIX, .Six},
+			{.KP_6, .Six},
+			// Seven
+			{.SEVEN, .Seven},
+			{.KP_7, .Seven},
+			// Eight
+			{.EIGHT, .Eight},
+			{.KP_8, .Eight},
+			// Nine
+			{.NINE, .Nine},
+			{.KP_9, .Nine},
+		}
+
+		for timer_key in timer_key_map {
+			if rl.IsKeyPressed(timer_key.key){
+				app_input_number(&state, timer_key.value)
+				break
+			}
+		}
+
 		if rl.IsKeyPressed(.R) {
 			app_reset(&state)
 			if rl.IsKeyDown(.LEFT_ALT) || rl.IsKeyDown(.RIGHT_ALT) {
@@ -101,8 +141,8 @@ main :: proc() {
 		// TODO: It would be nice to open a readme.md when pressing ctrl+h with informations:
 		// - key_bindings
 		// - customization guide
-		
-		// TODO: At some point it could be nice to have something like a settings.ini to do customization
+
+		// TODO: At some point it could be nice to have something like a settings.ini/json to do customization
 		// - Accent color ??
 		// - Key binding ??
 		// - Animation settings ??
@@ -171,7 +211,6 @@ main :: proc() {
 
 			rl.BeginBlendMode(.ALPHA) // Usefull for overlay textures.
 
-
 			texture_offset := rl.Vector2 {
 				f32((tick / 10 * 4152) % 6789),
 				f32((tick / 10 * 4152) % 6789),
@@ -225,7 +264,7 @@ main :: proc() {
 					}
 
 					center_clock_size, _, _ := measure_clock_size(atlas, .Regular)
-					{ // Progress bar
+					{ 	// Progress bar
 						alpha := countdown_progress_alpha_tween
 						draw_rounded_rectangle(
 							origin + {0, center_clock_size.y / 2 + 8},
@@ -251,7 +290,9 @@ main :: proc() {
 							)
 						}
 					}
+					draw_clock_selection(origin, {0.5, 0.5}, atlas, .Regular, state.focused)
 
+					// Timer clock
 					draw_clock(
 						origin,
 						{0.5, 0.5},
@@ -294,7 +335,7 @@ main :: proc() {
 			circle_center_right.x += 44
 			// Pause button
 			{
-				signal := circle_button(state, .Play ,circle_center_left, 14, mouse)
+				signal := circle_button(state, .Play, circle_center_left, 14, mouse)
 				background := color_from_signal(
 					signal,
 					COL_ACCENT,
@@ -334,8 +375,7 @@ main :: proc() {
 
 			// Reset button
 			{
-
-				signal := circle_button(state, .Reset ,circle_center_right, 14, mouse)
+				signal := circle_button(state, .Reset, circle_center_right, 14, mouse)
 				outline := color_from_signal(
 					signal,
 					COL_BTN_OUTLINE,
@@ -416,7 +456,7 @@ draw_atlas_sprite :: proc(
 	x, y: f32,
 	atlas: Atlas,
 	font_size: Font_Size,
-	key: Key,
+	key: Sprite_Key,
 	color: rl.Color,
 ) -> (
 	ok: bool,
@@ -449,7 +489,7 @@ draw_atlas_sprite_v :: proc(
 	pos, alignement: rl.Vector2,
 	atlas: Atlas,
 	font_size: Font_Size,
-	key: Key,
+	key: Sprite_Key,
 	color: rl.Color,
 ) -> (
 	ok: bool,
@@ -515,7 +555,46 @@ measure_clock_size :: proc(
 	return
 }
 
-// TODO: Add minus sign for negative and add the sprite to the atlas
+draw_clock_selection :: proc(
+	pos, alignement: rl.Vector2,
+	atlas: Atlas,
+	font_size: Font_Size,
+	focused: Focus_ID,
+) {
+	clock_size, number_rect, colon_rect := measure_clock_size(atlas, font_size)
+
+	num_offset := f32(number_rect.w)
+	colon_offset := f32(colon_rect.w)
+
+	offset := rl.Vector2 {
+		lerp_f32(0, clock_size.x, alignement.x),
+		lerp_f32(0, clock_size.y, alignement.y),
+	}
+
+	pen := pos - offset
+
+	switch focused {
+	case .Play:
+		fallthrough
+	case .Reset:
+		return
+	case .Edit_H1:
+		pen.x += 0
+	case .Edit_H0:
+		pen.x += num_offset
+	case .Edit_M1:
+		pen.x += num_offset * 2 + colon_offset
+	case .Edit_M0:
+		pen.x += num_offset * 3 + colon_offset
+	case .Edit_S1:
+		pen.x += num_offset * 4 + colon_offset * 2
+	case .Edit_S0:
+		pen.x += num_offset * 5 + colon_offset * 2
+	}
+
+	draw_rounded_rectangle(pen + {-1, -1}, {}, {f32(number_rect.w) + 2, f32(number_rect.h) + 2}, 4, set_alpha(COL_ACCENT, 0.3))
+}
+
 draw_clock :: proc(
 	pos, alignement: rl.Vector2,
 	atlas: Atlas,
@@ -572,7 +651,7 @@ CHROME_BUTTON_HEIGHT :: 32
 chrome_button :: proc(
 	pos: rl.Vector2,
 	atlas: Atlas,
-	key: Key,
+	key: Sprite_Key,
 	highlight_color: rl.Color,
 	mouse: rl.Vector2,
 ) {
@@ -635,7 +714,13 @@ Signal :: enum {
 	Down,
 }
 
-circle_button :: proc(state: App_State, id: Focus_ID, pos: rl.Vector2, radius: f32, mouse: rl.Vector2) -> Signal {
+circle_button :: proc(
+	state: App_State,
+	id: Focus_ID,
+	pos: rl.Vector2,
+	radius: f32,
+	mouse: rl.Vector2,
+) -> Signal {
 	offset := mouse - pos
 	distance := math.sqrt(offset.x * offset.x + offset.y * offset.y)
 	if distance < radius {

@@ -8,7 +8,7 @@ Texture_Rect :: struct {
 	x, y, w, h: i32,
 }
 
-Key :: enum {
+Number_Key :: enum {
 	Zero,
 	One,
 	Two,
@@ -19,8 +19,14 @@ Key :: enum {
 	Seven,
 	Eight,
 	Nine,
+}
+
+Symbol_Key :: enum {
 	Colon,
 	Minus,
+}
+
+Control_Key :: enum {
 	Play,
 	Pause,
 	Reset,
@@ -28,13 +34,19 @@ Key :: enum {
 	Minimize,
 }
 
+Sprite_Key :: union {
+	Number_Key,
+	Symbol_Key,
+	Control_Key
+}
+
 Font_Size :: enum {
 	Regular,
-	Header,
+	Header,	
 	Secondary,
 }
 
-Font_Map :: map[Key]Texture_Rect
+Font_Map :: map[Sprite_Key]Texture_Rect
 
 Atlas :: struct {
 	font_16: Font_Map,
@@ -114,7 +126,7 @@ get_font_from_size :: proc(atlas: Atlas, font_size: Font_Size) -> (font_map: Fon
 get_atlas_sprite :: proc(
 	atlas: Atlas,
 	font_size: Font_Size,
-	key: Key,
+	key: Sprite_Key,
 ) -> (
 	sprite_rect: Texture_Rect,
 	ok: bool,
@@ -122,5 +134,11 @@ get_atlas_sprite :: proc(
 	font_map := get_font_from_size(atlas, font_size)
 
 	sprite_rect, ok = font_map[key]
+	return
+}
+
+clamp_number_key :: proc(key, max: Number_Key) -> (result: Number_Key) {
+	result = key
+	if max < key do result = max
 	return
 }
