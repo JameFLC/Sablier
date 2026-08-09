@@ -175,6 +175,7 @@ app_update :: proc(state: ^App_State) {
 	}
 
 	if state.focus_command != Relative_Focus.Current {
+		// TODO: Handle the defocus of focused "widgets" when they are not in the map (reset and edit when changing modes)
 		Nav_Node :: struct {
 			current, next, previous: Focus_ID,
 		}
@@ -186,8 +187,7 @@ app_update :: proc(state: ^App_State) {
 			{current = .Edit_M0, next = .Edit_S1, previous = .Edit_M1},
 			{current = .Edit_S1, next = .Edit_S0, previous = .Edit_M0},
 			{current = .Edit_S0, next = .Play, previous = .Edit_S1},
-			{current = .Play, next = .Reset, previous = .Edit_S0},
-			{current = .Reset, next = .Edit_H1, previous = .Play},
+			{current = .Play, next = .Edit_H1, previous = .Edit_S0},
 		}
 		edit_default_focus: Focus_ID = .Edit_H1
 

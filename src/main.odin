@@ -57,6 +57,7 @@ main :: proc() {
 	was_running, toggled: bool
 
 	edit_box_tween: f32
+	reset_button_tween: f32
 	countdown_progress_alpha_tween: f32
 	countdown_progress_transform_tween: f32
 	pause_progress_color_tween: f32
@@ -184,10 +185,18 @@ main :: proc() {
 
 			_ = ease.flux_to(
 				&flux,
-				&edit_box_tween,
+				&reset_button_tween,
 				1 if edit_mode else 0,
 				.Circular_Out if edit_mode else .Cubic_Out,
 				1200 * MILLISECOND if edit_mode else 600 * MILLISECOND,
+			)
+
+			_ = ease.flux_to(
+				&flux,
+				&edit_box_tween,
+				0 if edit_mode else 1,
+				.Circular_Out if edit_mode else .Circular_Out,
+				300 * MILLISECOND if edit_mode else 300 * MILLISECOND,
 			)
 
 			timer_mode := state.mode != .Edit
@@ -257,14 +266,14 @@ main :: proc() {
 							{0.5, 0.5},
 							{160, 48},
 							4,
-							set_alpha(COL_EDIT_OUTLINE_1, edit_box_tween),
+							set_alpha(COL_EDIT_OUTLINE_1, reset_button_tween),
 						)
 						draw_rounded_rectangle(
 							center,
 							{0.5, 0.5},
 							{158, 46},
 							3,
-							set_alpha(COL_EDIT_BACKGROUND, edit_box_tween),
+							set_alpha(COL_EDIT_BACKGROUND, reset_button_tween),
 						)
 					}
 
@@ -331,7 +340,7 @@ main :: proc() {
 			}
 
 			bottom_buttons_horizontal_offset: f32 = -22
-			// bottom_buttons_horizontal_offset = lerp_f32(-22, 0, tween)
+			bottom_buttons_horizontal_offset = lerp_f32(-22, 0, reset_button_tween)
 
 			circle_center := rl.Vector2{center.x, f32(window_height) - 16 - 14}
 			circle_center_left := circle_center
@@ -382,24 +391,30 @@ main :: proc() {
 			// Reset button
 			{
 				signal := circle_button(state, .Reset, circle_center_right, 14, mouse)
+
+				if state.mode == .Edit do signal = .None // Disable the reset button before the start of the countdown
+
 				outline := color_from_signal(
 					signal,
 					COL_BTN_OUTLINE,
 					COL_BTN_OUTLINE_HOVER,
 					COL_BTN_OUTLINE_CLICK,
 				)
+				outline = set_alpha(outline, 1 - reset_button_tween)
 				background := color_from_signal(
 					signal,
 					COL_BTN_FILL,
 					COL_BTN_FILL_HOVER,
 					COL_BTN_FILL_CLICK,
 				)
+				background = set_alpha(background, 1 - reset_button_tween)
 				icon := color_from_signal(
 					signal,
 					COL_BTN_ICON,
 					COL_BTN_ICON_HOVER,
 					COL_BTN_ICON_CLICK,
 				)
+				icon = set_alpha(icon, 1 - reset_button_tween)
 
 				rl.DrawCircleV(circle_center_right, 15, outline)
 				rl.DrawCircleV(circle_center_right, 14, background)
