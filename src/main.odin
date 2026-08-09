@@ -3,7 +3,6 @@ package main
 import "core:fmt"
 import "core:math"
 import "core:mem"
-import "core:strings"
 import "core:time"
 import "core:time/timezone"
 
@@ -73,16 +72,30 @@ main :: proc() {
 			window_height = rl.GetScreenHeight()
 		}
 
+		center := rl.Vector2{f32(window_width) / 2, f32(window_height) / 2}
+
 		last_timer_mode = state.mode
 		app_update(&state)
 
+		////////////////////////////////////////////////////////////////////////////////
+		//// User inputs
+
 		mouse := rl.GetMousePosition()
+		shift := rl.IsKeyDown(.LEFT_SHIFT) || rl.IsKeyDown(.RIGHT_SHIFT)
+		alt := rl.IsKeyDown(.LEFT_ALT) || rl.IsKeyDown(.RIGHT_ALT)
+		ctrl := rl.IsKeyDown(.LEFT_CONTROL) || rl.IsKeyDown(.RIGHT_CONTROL)
 
 		if rl.IsKeyPressed(.SPACE) {
 			app_timer_toggle(&state)
 		}
 
-		timer_key_map :: []struct{key: rl.KeyboardKey, value: Number_Key}{
+		// Maps the raylib keys to the app commands
+		timer_key_map :: []struct {
+			key:   rl.KeyboardKey,
+			value: Number_Key,
+		} {
+
+
 			// Zero
 			{.ZERO, .Zero},
 			{.KP_0, .Zero},
@@ -114,9 +127,8 @@ main :: proc() {
 			{.NINE, .Nine},
 			{.KP_9, .Nine},
 		}
-
 		for timer_key in timer_key_map {
-			if rl.IsKeyPressed(timer_key.key){
+			if rl.IsKeyPressed(timer_key.key) {
 				app_input_number(&state, timer_key.value)
 				break
 			}
@@ -124,13 +136,9 @@ main :: proc() {
 
 		if rl.IsKeyPressed(.R) {
 			app_reset(&state)
-			if rl.IsKeyDown(.LEFT_ALT) || rl.IsKeyDown(.RIGHT_ALT) {
-				app_timer_set_duration(&state, 20 * time.Second)
-			}
 		}
 
 		if rl.IsKeyPressed(.TAB) {
-			shift := rl.IsKeyDown(.LEFT_SHIFT) || rl.IsKeyDown(.RIGHT_SHIFT)
 			app_set_focus(&state, .Previous if shift else .Next, true)
 		}
 
@@ -146,8 +154,6 @@ main :: proc() {
 		// - Accent color ??
 		// - Key binding ??
 		// - Animation settings ??
-
-		center := rl.Vector2{f32(window_width) / 2, f32(window_height) / 2}
 
 		////////////////////////////////////////////////////////////////////////////////
 		//// Easing animation
@@ -208,45 +214,44 @@ main :: proc() {
 		{
 			rl.ClearBackground(COL_BACKGROUND)
 
+			// Finished countdown background rendering
+			{
+				noise_texture_offset := rl.Vector2 {
+					f32((tick / 10 * 4152) % 6789),
+					f32((tick / 10 * 4152) % 6789),
+				}
 
-			rl.BeginBlendMode(.ALPHA) // Usefull for overlay textures.
-
-			texture_offset := rl.Vector2 {
-				f32((tick / 10 * 4152) % 6789),
-				f32((tick / 10 * 4152) % 6789),
+				rl.DrawTextureRec(
+					noise_texture,
+					{
+						0 + noise_texture_offset.x,
+						0 + noise_texture_offset.y,
+						f32(window_width),
+						f32(window_height),
+					},
+					{},
+					set_alpha({65, 65, 65, 55}, over_background_tween),
+				)
+				rl.DrawRectangleGradientV(
+					0,
+					0,
+					window_width,
+					window_height,
+					{255, 216, 145, 0},
+					set_alpha({255, 253, 218, 100}, over_background_tween),
+				)
 			}
-
-
-			rl.DrawTextureRec(
-				noise_texture,
-				{
-					0 + texture_offset.x,
-					0 + texture_offset.y,
-					f32(window_width),
-					f32(window_height),
-				},
-				{},
-				set_alpha({65, 65, 65, 55}, over_background_tween),
-			)
-			rl.DrawRectangleGradientV(
-				0,
-				0,
-				window_width,
-				window_height,
-				{255, 216, 145, 0},
-				set_alpha({255, 253, 218, 100}, over_background_tween),
-			)
-
 
 			// Render Icons from atlas
 			rl.BeginShaderMode(text_shader)
 			{
 				remaining := app_remaining_time(&state)
-
-				{ 	// Timer
+				// Timer
+				{
 					origin := center
 					origin.y -= countdown_progress_transform_tween * 5
-					{ 	// Edit box
+					{
+						// Edit box background
 						draw_rounded_rectangle(
 							center,
 							{0.5, 0.5},
@@ -290,6 +295,7 @@ main :: proc() {
 							)
 						}
 					}
+					// Edit mode selection
 					draw_clock_selection(origin, {0.5, 0.5}, atlas, .Regular, state.focused)
 
 					// Timer clock
@@ -426,12 +432,6 @@ main :: proc() {
 			)
 
 			rl.EndShaderMode()
-
-			// c_text := strings.clone_to_cstring(
-			// 	fmt.tprintf("e:%v\nb:%v", state.focused, state.focus_visible),
-			// 	context.temp_allocator,
-			// )
-			// rl.DrawText(c_text, 0, 0, 20, rl.WHITE)
 		}
 		rl.EndDrawing()
 
@@ -592,7 +592,13 @@ draw_clock_selection :: proc(
 		pen.x += num_offset * 5 + colon_offset * 2
 	}
 
-	draw_rounded_rectangle(pen + {-1, -1}, {}, {f32(number_rect.w) + 2, f32(number_rect.h) + 2}, 4, set_alpha(COL_ACCENT, 0.3))
+	draw_rounded_rectangle(
+		pen + {-1, -1},
+		{},
+		{f32(number_rect.w) + 2, f32(number_rect.h) + 2},
+		4,
+		set_alpha(COL_ACCENT, 0.3),
+	)
 }
 
 draw_clock :: proc(
