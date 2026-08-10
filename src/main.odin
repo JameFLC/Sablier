@@ -40,6 +40,10 @@ main :: proc() {
 	rl.SetTargetFPS(60)
 
 
+	icon := rl.LoadImage("res/Sablier.png")
+    rl.SetWindowIcon(icon)
+    rl.UnloadImage(icon)
+
 	// Shader that treats gray image as white with alpha/coverage
 	text_shader := rl.LoadShader("res/shaders/base.vs", "res/shaders/maskToAlpha.fs")
 
@@ -58,7 +62,7 @@ main :: proc() {
 	over_background_tween := tween.make()
 	timer_transform_tween := tween.make()
 	edit_box_alpha_tween := tween.make(1)
-	edit_cursor_alpha_tween := tween.make(0.3)
+	edit_cursor_alpha_tween := tween.make(0.40)
 
 	countdown_progress_alpha_tween := tween.make()
 	button_centering_tween := tween.make(1)
@@ -197,7 +201,7 @@ main :: proc() {
 			)
 			tween.to(
 				&edit_cursor_alpha_tween,
-				0.3 if edit_mode else 0,
+				0.40 if edit_mode else 0,
 				.Circular_Out,
 				200 * MILLISECOND,
 			)
