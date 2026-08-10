@@ -39,10 +39,9 @@ main :: proc() {
 	defer rl.CloseWindow()
 	rl.SetTargetFPS(60)
 
-
 	icon := rl.LoadImage("res/Sablier.png")
-    rl.SetWindowIcon(icon)
-    rl.UnloadImage(icon)
+	rl.SetWindowIcon(icon)
+	rl.UnloadImage(icon)
 
 	// Shader that treats gray image as white with alpha/coverage
 	text_shader := rl.LoadShader("res/shaders/base.vs", "res/shaders/maskToAlpha.fs")
@@ -67,7 +66,8 @@ main :: proc() {
 			window_height = rl.GetScreenHeight()
 		}
 
-		center := rl.Vector2{f32(window_width) / 2, f32(window_height) / 2}
+		window_size := Vector2{f32(window_width), f32(window_height)}
+		center := window_size / 2
 
 		last_timer_mode = state.mode
 		app_update(&state)
@@ -150,7 +150,7 @@ main :: proc() {
 
 		rl.BeginDrawing()
 		{
-			rl.ClearBackground(rl.Color(COL_BACKGROUND))
+			clear_background(COL_BACKGROUND)
 
 			// Finished countdown background rendering
 			{
@@ -171,13 +171,12 @@ main :: proc() {
 					{},
 					rl.Color(multiply_alpha({65, 65, 65, 55}, background_alpha)),
 				)
-				rl.DrawRectangleGradientV(
-					0,
-					0,
-					window_width,
-					window_height,
-					{255, 216, 145, 0},
-					rl.Color(multiply_alpha({255, 253, 218, 100}, background_alpha)),
+				draw_rectangle_gradient_vertical(
+					{},
+					{},
+					window_size,
+					COL_GRADIENT_TOP,
+					multiply_alpha(COL_GRADIENT_BOTTOM, background_alpha),
 				)
 			}
 
@@ -196,14 +195,20 @@ main :: proc() {
 							{0.5, 0.5},
 							{160, 48},
 							4,
-							multiply_alpha(COL_EDIT_OUTLINE_1, tween.value(state.edit_box_alpha_tween)), // TODO: This is not the rith tween
+							multiply_alpha(
+								COL_EDIT_OUTLINE_1,
+								tween.value(state.edit_box_alpha_tween),
+							), // TODO: This is not the rith tween
 						)
 						draw_rounded_rectangle(
 							origin,
 							{0.5, 0.5},
 							{158, 46},
 							3,
-							multiply_alpha(COL_EDIT_BACKGROUND, tween.value(state.edit_box_alpha_tween)), // TODO: This is not the rith tween
+							multiply_alpha(
+								COL_EDIT_BACKGROUND,
+								tween.value(state.edit_box_alpha_tween),
+							), // TODO: This is not the rith tween
 						)
 					}
 
@@ -273,7 +278,10 @@ main :: proc() {
 					atlas,
 					.Secondary,
 					formated_from_time(state.end_time),
-					multiply_alpha(COL_TEXT_SECONDARY, tween.value(state.end_time_clock_alpha_tween)),
+					multiply_alpha(
+						COL_TEXT_SECONDARY,
+						tween.value(state.end_time_clock_alpha_tween),
+					),
 				)
 			}
 
@@ -284,7 +292,7 @@ main :: proc() {
 				tween.value(state.button_centering_tween),
 			)
 
-			circle_center := rl.Vector2{center.x, f32(window_height) - 16 - 14}
+			circle_center := Vector2{center.x, f32(window_height) - 16 - 14}
 			circle_center_left := circle_center
 			circle_center_left.x += bottom_buttons_horizontal_offset
 
@@ -300,7 +308,7 @@ main :: proc() {
 					COL_ACCENT_CLICK,
 					&state.pause_btn_color_tween,
 				)
-				rl.DrawCircleV(circle_center_left, 14, rl.Color(background))
+				draw_circle(circle_center_left, 14, background)
 				if state.timer.running {
 					draw_atlas_sprite_v(
 						circle_center_left,
@@ -322,8 +330,8 @@ main :: proc() {
 				}
 
 				if state.focused == .Play && state.focus_visible {
-					rl.DrawRing(circle_center_left, 14, 16, 0, 360, 24, rl.Color(COL_BACKGROUND))
-					rl.DrawRing(circle_center_left, 15.5, 17, 0, 360, 24, rl.Color(COL_TEXT_PRIMARY))
+					draw_ring(circle_center_left, 14, 16, 0, 360, COL_BACKGROUND)
+					draw_ring(circle_center_left, 15.5, 17, 0, 360, COL_TEXT_PRIMARY)
 				}
 
 				if signal == .Click {
@@ -364,13 +372,13 @@ main :: proc() {
 				)
 				icon = multiply_alpha(icon, opacity)
 
-				rl.DrawCircleV(circle_center_right, 15, rl.Color(outline))
-				rl.DrawCircleV(circle_center_right, 14, rl.Color(background))
+				draw_circle(circle_center_right, 15, outline)
+				draw_circle(circle_center_right, 14, background)
 				draw_atlas_sprite_v(circle_center_right, {0.5, 0.5}, atlas, .Header, .Reset, icon)
 
 				if state.focused == .Reset && state.focus_visible {
-					rl.DrawRing(circle_center_right, 14, 16, 0, 360, 24, rl.Color(COL_BACKGROUND))
-					rl.DrawRing(circle_center_right, 15.5, 17, 0, 360, 24, rl.Color(COL_TEXT_PRIMARY))
+					draw_ring(circle_center_right, 14, 16, 0, 360, COL_BACKGROUND)
+					draw_ring(circle_center_right, 15.5, 17, 0, 360, COL_TEXT_PRIMARY)
 				}
 
 				if signal == .Click {
@@ -610,7 +618,6 @@ draw_clock :: proc(
 
 }
 
-
 rectangle_from_texture_rect :: proc(rect: Texture_Rect) -> rl.Rectangle {
 	return {x = f32(rect.x), y = f32(rect.y), width = f32(rect.w), height = f32(rect.h)}
 }
@@ -644,6 +651,10 @@ chrome_button :: proc(
 	draw_atlas_sprite(icon_rectangle.x, icon_rectangle.y, atlas, .Header, key, COL_TEXT_PRIMARY)
 }
 
+clear_background :: proc(color: Color) {
+	rl.ClearBackground(rl.Color(COL_BACKGROUND))
+}
+
 draw_rounded_rectangle :: proc(
 	pos, alignement, size: rl.Vector2,
 	corner_radius: f32,
@@ -660,6 +671,40 @@ draw_rounded_rectangle :: proc(
 	}
 	roundness := min(1, 2 * max(corner_radius / size.x, corner_radius / size.y))
 	rl.DrawRectangleRounded(rect, roundness, 24, rl.Color(color))
+}
+
+draw_rectangle_gradient_vertical :: proc(pos, alignement, size: Vector2, top, bottom: Color) {
+	pos := pos - (size * alignement)
+
+	rl.DrawRectangleGradientV(
+		i32(pos.x),
+		i32(pos.y),
+		i32(size.x),
+		i32(size.y),
+		rl.Color(top),
+		rl.Color(bottom),
+	)
+}
+
+draw_circle :: proc(center: Vector2, radius: f32, color: Color) {
+	rl.DrawCircleV(rl.Vector2(center), radius, rl.Color(color))
+}
+
+draw_ring :: proc(
+	center: Vector2,
+	innerRadius, outerRadius: f32,
+	startAngle, endAngle: f32,
+	color: Color,
+) {
+	rl.DrawRing(
+		rl.Vector2(center),
+		innerRadius,
+		outerRadius,
+		startAngle,
+		endAngle,
+		24,
+		rl.Color(color),
+	)
 }
 
 formated_from_time :: proc(t: time.Time) -> (result: Formated_Timer) {
