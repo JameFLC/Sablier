@@ -1,21 +1,21 @@
-$BuildDir = "build"
+$BuildDir = Join-Path $PSScriptRoot "build"
 
-# Create build directory if it doesn't exist
 Write-Host "Build directory creation"
 New-Item -ItemType Directory -Force -Path $BuildDir | Out-Null
 
-# Copy resources
 $source = Join-Path $PSScriptRoot "res"
-Copy-Item -Path $source -Destination "$BuildDir" -Recurse -Force
+Copy-Item -Path $source -Destination $BuildDir -Recurse -Force
 
-# Build
-odin build src `
-    -out:"$BuildDir\Atlas.exe" `
+$ResourceFile = Join-Path $PSScriptRoot "app.rc"
+
+odin build (Join-Path $PSScriptRoot "src") `
+    -out:"$(Join-Path $BuildDir 'Atlas.exe')" `
     -extra-linker-flags:"/SUBSYSTEM:WINDOWS" `
-    -debug
+    -debug `
+    -resource:$ResourceFile
 
 if ($LASTEXITCODE -ne 0) {
     exit $LASTEXITCODE
 }
 
-Write-Host "Build complete: $BuildDir\Atlas.exe"
+Write-Host "Build complete: $(Join-Path $BuildDir 'Atlas.exe')"
