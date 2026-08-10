@@ -1,6 +1,7 @@
 package main
 
 import "core:time"
+import "tween"
 
 ////////////////////////////////////////////////////////////////////////////////
 //// Types
@@ -57,22 +58,42 @@ Number_Command :: union {
 	Number_Key,
 }
 
+Button_Color_Tween :: struct {
+	hover, clicked: tween.Tween,
+}
+
 App_State :: struct {
 	// Time
-	duration:                 time.Duration,
-	timer:                    time.Stopwatch,
-	mode:                     Mode,
+	duration:                    time.Duration,
+	timer:                       time.Stopwatch,
+	mode:                        Mode,
 
 	// App state
-	end_time:                 time.Time, //     Projected or actual time the timer will end
-	focused:                  Focus_ID, //         Which "widget" is focused
-	focus_visible:            bool, //          Should the focused "widget" display its focused state
+	end_time:                    time.Time, //     Projected or actual time the timer will end
+	focused:                     Focus_ID, //         Which "widget" is focused
+	focus_visible:               bool, //          Should the focused "widget" display its focused state
 
 	// App commands
-	focus_command:            Focus_Command, // Focus command to take into account on the next udpate cycle
-	focus_visibility_command: bool, // Visibility to take into account on the nest update cycle
-	number_command:           Number_Command, // Clock input command to take into account on the next update cycle
-	// Would be nice to be able to save presets with something like shift+[1..0] and set the presets with alt+[1..0]
+	focus_command:               Focus_Command, // Focus command to take into account on the next udpate cycle
+	focus_visibility_command:    bool, // Visibility to take into account on the nest update cycle
+	number_command:              Number_Command, // Clock input command to take into account on the next update cycle
+	// TODO: It would be nice to be able to save presets with something like shift+[1..0] and set the presets with alt+[1..0]
+
+	// Animation state
+	pause_progress_color_tween:  tween.Tween, // Handles the progress bar color when the timer is running or paused
+	over_background_alpha_tween: tween.Tween, // Handles the visibility of the animated gradient background when the timer is finished
+	timer_transform_tween:       tween.Tween, // Handles the position of the main clock / edit box
+	edit_box_alpha_tween:        tween.Tween, // Handles the opacity of the main clock / edit box
+	edit_cursor_alpha_tween:     tween.Tween, // Handles the opacity of the edition cursor
+	progress_bar_alpha_tween:    tween.Tween, // Handles the opacity of the whole progress bar
+	button_centering_tween:      tween.Tween, // Handles the horizontal alignement of the play and reset button depending if only one or the two buttons are visible
+	reset_button_alpha_tween:    tween.Tween, // Handles the opacity of the reset button
+	end_time_clock_alpha_tween:  tween.Tween, // Handles the opacity of the end time clock
+	// Button tweens
+	pause_btn_color_tween:       Button_Color_Tween,
+	reset_btn_outl_tween:        Button_Color_Tween,
+	reset_btn_fill_tween:        Button_Color_Tween,
+	reset_btn_icon_tween:        Button_Color_Tween,
 }
 
 ////////////////////////////////////////////////////////////////////////////////
@@ -150,9 +171,9 @@ app_input_number :: proc(state: ^App_State, command: Number_Command) {
 
 app_user_focusing_edit_box :: proc(state: ^App_State) -> (result: bool) {
 	#partial switch f in state.focused {
-		case Edit_Focus_ID:
-			result = true
-		
+	case Edit_Focus_ID:
+		result = true
+
 	}
 	return
 }
@@ -163,6 +184,19 @@ app_user_focusing_edit_box :: proc(state: ^App_State) -> (result: bool) {
 // Create an app state with default values
 make_app :: proc() -> (app: App_State) {
 	app_set_focus(&app, .Edit_H1, true)
+
+	app.pause_progress_color_tween = tween.make()
+	app.over_background_alpha_tween = tween.make()
+	app.timer_transform_tween = tween.make()
+	app.edit_box_alpha_tween = tween.make(1)
+	app.edit_cursor_alpha_tween = tween.make(0.40)
+
+	app.progress_bar_alpha_tween = tween.make()
+	app.button_centering_tween = tween.make(1)
+	app.reset_button_alpha_tween = tween.make()
+
+	app.end_time_clock_alpha_tween = tween.make()
+
 	return
 }
 
@@ -254,6 +288,77 @@ app_update :: proc(state: ^App_State) {
 				app_set_focus(state, .Next, true)
 			}
 		}
+	}
+
+
+	//// Easing animation
+	{
+		use_accent_color := state.timer.running
+		tween.to(
+			&state.pause_progress_color_tween,
+			1 if use_accent_color else 0,
+			.Circular_Out,
+			300 * MILLISECOND,
+		)
+		visible_background := state.mode == .Over
+		tween.to(
+			&state.over_background_alpha_tween,
+			1 if visible_background else 0,
+			.Circular_Out if visible_background else .Sine_In,
+			500 * MILLISECOND,
+		)
+		edit_mode := state.mode == .Edit
+		timer_mode := state.mode != .Edit
+
+		tween.to(
+			&state.timer_transform_tween,
+			0 if edit_mode else 1,
+			.Circular_Out if edit_mode else .Cubic_In_Out,
+			400 * MILLISECOND,
+		)
+
+		tween.to(
+			&state.edit_box_alpha_tween,
+			0 if timer_mode else 1,
+			.Sine_Out if timer_mode else .Sine_Out,
+			(200 if timer_mode else 300) * MILLISECOND,
+			(0 if timer_mode else 300) * MILLISECOND,
+		)
+		tween.to(
+			&state.edit_cursor_alpha_tween,
+			0.40 if edit_mode else 0,
+			.Circular_Out,
+			200 * MILLISECOND,
+		)
+
+		tween.to(
+			&state.progress_bar_alpha_tween,
+			1 if timer_mode else 0,
+			.Circular_Out if timer_mode else .Circular_Out,
+			(600 if timer_mode else 300) * MILLISECOND,
+		)
+
+		tween.to(
+			&state.button_centering_tween,
+			1 if edit_mode else 0,
+			.Circular_Out,
+			200 * MILLISECOND,
+		)
+
+		tween.to(
+			&state.reset_button_alpha_tween,
+			0 if edit_mode else 1,
+			.Circular_Out,
+			(200 if edit_mode else 300) * MILLISECOND,
+		)
+
+		tween.to(
+			&state.end_time_clock_alpha_tween,
+			0 if edit_mode else 1,
+			.Quadratic_In_Out,
+			(300 if edit_mode else 200) * MILLISECOND,
+			(0 if edit_mode else 50) * MILLISECOND,
+		)
 	}
 }
 
