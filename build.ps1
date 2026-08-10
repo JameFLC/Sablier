@@ -14,6 +14,9 @@ odin build (Join-Path $PSScriptRoot "src") `
     -debug `
     -resource:$ResourceFile
 
+    # For release build, remove the debug line and add:
+    # -o:speed `
+
 if ($LASTEXITCODE -ne 0) {
     exit $LASTEXITCODE
 }
