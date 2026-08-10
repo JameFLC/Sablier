@@ -58,24 +58,6 @@ main :: proc() {
 
 	was_running, toggled: bool
 
-	pause_progress_color_tween := tween.make()
-	over_background_tween := tween.make()
-	timer_transform_tween := tween.make()
-	edit_box_alpha_tween := tween.make(1)
-	edit_cursor_alpha_tween := tween.make(0.40)
-
-	countdown_progress_alpha_tween := tween.make()
-	button_centering_tween := tween.make(1)
-	reset_button_opacity_tween := tween.make()
-
-	end_time_clock_alpha_tween := tween.make()
-
-	pause_btn_color_tween := Button_Color_Tween{}
-
-	reset_btn_outl_tween := Button_Color_Tween{}
-	reset_btn_fill_tween := Button_Color_Tween{}
-	reset_btn_icon_tween := Button_Color_Tween{}
-
 	last_timer_mode := state.mode
 	tick: int
 	for !rl.WindowShouldClose() {
@@ -165,77 +147,6 @@ main :: proc() {
 		// - Key binding ??
 		// - Animation settings ??
 
-		////////////////////////////////////////////////////////////////////////////////
-		//// Easing animation
-		{
-			use_accent_color := state.timer.running
-			tween.to(
-				&pause_progress_color_tween,
-				1 if use_accent_color else 0,
-				.Circular_Out,
-				300 * MILLISECOND,
-			)
-			visible_background := state.mode == .Over
-			tween.to(
-				&over_background_tween,
-				1 if visible_background else 0,
-				.Circular_Out if visible_background else .Sine_In,
-				500 * MILLISECOND,
-			)
-			edit_mode := state.mode == .Edit
-			timer_mode := state.mode != .Edit
-
-			tween.to(
-				&timer_transform_tween,
-				0 if edit_mode else 1,
-				.Circular_Out if edit_mode else .Cubic_In_Out,
-				400 * MILLISECOND,
-			)
-
-			tween.to(
-				&edit_box_alpha_tween,
-				0 if timer_mode else 1,
-				.Sine_Out if timer_mode else .Sine_Out,
-				(200 if timer_mode else 300) * MILLISECOND,
-				(0 if timer_mode else 300) * MILLISECOND,
-			)
-			tween.to(
-				&edit_cursor_alpha_tween,
-				0.40 if edit_mode else 0,
-				.Circular_Out,
-				200 * MILLISECOND,
-			)
-
-			tween.to(
-				&countdown_progress_alpha_tween,
-				1 if timer_mode else 0,
-				.Circular_Out if timer_mode else .Circular_Out,
-				(600 if timer_mode else 300) * MILLISECOND,
-			)
-
-			tween.to(
-				&button_centering_tween,
-				1 if edit_mode else 0,
-				.Circular_Out,
-				200 * MILLISECOND,
-			)
-
-			tween.to(
-				&reset_button_opacity_tween,
-				0 if edit_mode else 1,
-				.Circular_Out,
-				(200 if edit_mode else 300) * MILLISECOND,
-			)
-			
-			tween.to(
-				&end_time_clock_alpha_tween,
-				0 if edit_mode else 1,
-				.Quadratic_In_Out,
-				(300 if edit_mode else 200) * MILLISECOND,
-				(0 if edit_mode else 50) * MILLISECOND,
-			)
-		}
-		////////////////////////////////////////////////////////////////////////////////
 
 		rl.BeginDrawing()
 		{
@@ -248,7 +159,7 @@ main :: proc() {
 					f32((tick / 10 * 4152) % 6789),
 				}
 
-				background_alpha := tween.value(over_background_tween)
+				background_alpha := tween.value(state.over_background_alpha_tween)
 				rl.DrawTextureRec(
 					noise_texture,
 					{
@@ -258,7 +169,7 @@ main :: proc() {
 						f32(window_height),
 					},
 					{},
-					set_alpha({65, 65, 65, 55}, background_alpha),
+					multiply_alpha({65, 65, 65, 55}, background_alpha),
 				)
 				rl.DrawRectangleGradientV(
 					0,
@@ -266,7 +177,7 @@ main :: proc() {
 					window_width,
 					window_height,
 					{255, 216, 145, 0},
-					set_alpha({255, 253, 218, 100}, background_alpha),
+					multiply_alpha({255, 253, 218, 100}, background_alpha),
 				)
 			}
 
@@ -277,7 +188,7 @@ main :: proc() {
 				// Timer
 				{
 					origin := center
-					origin.y -= tween.value(timer_transform_tween) * 5
+					origin.y -= tween.value(state.timer_transform_tween) * 5
 					// Edit box background
 					{
 						draw_rounded_rectangle(
@@ -285,34 +196,34 @@ main :: proc() {
 							{0.5, 0.5},
 							{160, 48},
 							4,
-							set_alpha(COL_EDIT_OUTLINE_1, tween.value(edit_box_alpha_tween)), // TODO: This is not the rith tween
+							multiply_alpha(COL_EDIT_OUTLINE_1, tween.value(state.edit_box_alpha_tween)), // TODO: This is not the rith tween
 						)
 						draw_rounded_rectangle(
 							origin,
 							{0.5, 0.5},
 							{158, 46},
 							3,
-							set_alpha(COL_EDIT_BACKGROUND, tween.value(edit_box_alpha_tween)), // TODO: This is not the rith tween
+							multiply_alpha(COL_EDIT_BACKGROUND, tween.value(state.edit_box_alpha_tween)), // TODO: This is not the rith tween
 						)
 					}
 
 					center_clock_size, _, _ := measure_clock_size(atlas, .Regular)
 					// Progress bar
 					{
-						alpha := tween.value(countdown_progress_alpha_tween)
+						alpha := tween.value(state.progress_bar_alpha_tween)
 						draw_rounded_rectangle(
 							origin + {0, center_clock_size.y / 2 + 8},
 							{0.5, 0.5},
 							{center_clock_size.x, 2},
 							2,
-							set_alpha(COL_PROGRESS, alpha),
+							multiply_alpha(COL_PROGRESS, alpha),
 						)
 
 						remaining_fraction := max(0, (f32(remaining) / f32(state.duration)))
 						fill_color := lerp_color(
 							COL_PROGRESS_INACTIVE,
 							COL_ACCENT,
-							tween.value(pause_progress_color_tween),
+							tween.value(state.pause_progress_color_tween),
 						)
 						if remaining_fraction > 0 {
 							draw_rounded_rectangle(
@@ -320,7 +231,7 @@ main :: proc() {
 								{1, 0.5},
 								{center_clock_size.x * remaining_fraction, 3},
 								2,
-								set_alpha(fill_color, alpha),
+								multiply_alpha(fill_color, alpha),
 							)
 						}
 					}
@@ -331,7 +242,7 @@ main :: proc() {
 						atlas,
 						.Regular,
 						state.focused,
-						edit_cursor_alpha_tween,
+						state.edit_cursor_alpha_tween,
 					)
 
 					// Timer clock
@@ -362,7 +273,7 @@ main :: proc() {
 					atlas,
 					.Secondary,
 					formated_from_time(state.end_time),
-					set_alpha(COL_TEXT_SECONDARY, tween.value(end_time_clock_alpha_tween)),
+					multiply_alpha(COL_TEXT_SECONDARY, tween.value(state.end_time_clock_alpha_tween)),
 				)
 			}
 
@@ -370,7 +281,7 @@ main :: proc() {
 			bottom_buttons_horizontal_offset = lerp_f32(
 				-22,
 				0,
-				tween.value(button_centering_tween),
+				tween.value(state.button_centering_tween),
 			)
 
 			circle_center := rl.Vector2{center.x, f32(window_height) - 16 - 14}
@@ -387,7 +298,7 @@ main :: proc() {
 					COL_ACCENT,
 					COL_ACCENT_HOVER,
 					COL_ACCENT_CLICK,
-					&pause_btn_color_tween,
+					&state.pause_btn_color_tween,
 				)
 				rl.DrawCircleV(circle_center_left, 14, background)
 				if state.timer.running {
@@ -426,32 +337,32 @@ main :: proc() {
 
 				if state.mode == .Edit do signal = .None // Disable the reset button before the start of the countdown
 
-				opacity := tween.value(reset_button_opacity_tween)
+				opacity := tween.value(state.reset_button_alpha_tween)
 
 				outline := animated_color_from_signal(
 					signal,
 					COL_BTN_OUTLINE,
 					COL_BTN_OUTLINE_HOVER,
 					COL_BTN_OUTLINE_CLICK,
-					&reset_btn_outl_tween,
+					&state.reset_btn_outl_tween,
 				)
-				outline = set_alpha(outline, opacity)
+				outline = multiply_alpha(outline, opacity)
 				background := animated_color_from_signal(
 					signal,
 					COL_BTN_FILL,
 					COL_BTN_FILL_HOVER,
 					COL_BTN_FILL_CLICK,
-					&reset_btn_fill_tween,
+					&state.reset_btn_fill_tween,
 				)
-				background = set_alpha(background, opacity)
+				background = multiply_alpha(background, opacity)
 				icon := animated_color_from_signal(
 					signal,
 					COL_BTN_ICON,
 					COL_BTN_ICON_HOVER,
 					COL_BTN_ICON_CLICK,
-					&reset_btn_icon_tween,
+					&state.reset_btn_icon_tween,
 				)
-				icon = set_alpha(icon, opacity)
+				icon = multiply_alpha(icon, opacity)
 
 				rl.DrawCircleV(circle_center_right, 15, outline)
 				rl.DrawCircleV(circle_center_right, 14, background)
@@ -650,7 +561,7 @@ draw_clock_selection :: proc(
 		{},
 		{f32(number_rect.w) + 2, f32(number_rect.h) + 2},
 		4,
-		set_alpha(COL_ACCENT, tween.value(alpha_tween)),
+		multiply_alpha(COL_ACCENT, tween.value(alpha_tween)),
 	)
 }
 
@@ -815,10 +726,6 @@ color_from_signal :: proc(signal: Signal, none, hovered, clicked: rl.Color) -> r
 	return none
 }
 
-Button_Color_Tween :: struct {
-	hover, clicked: tween.Tween,
-}
-
 animated_color_from_signal :: proc(
 	signal: Signal,
 	none, hovered, clicked: rl.Color,
@@ -853,21 +760,16 @@ lerp_color :: proc "contextless" (a, b: rl.Color, t: $E) -> (x: rl.Color) {
 }
 
 
-set_alpha_u8 :: proc(color: rl.Color, a: u8) -> rl.Color {
+set_alpha :: proc(color: rl.Color, a: u8) -> rl.Color {
 	color := color
 	color.a = u8((f32(a) * f32(color.a) / 255) * 255)
 	return color
 }
 
-set_alpha_f32 :: proc(color: rl.Color, a: f32) -> rl.Color {
+multiply_alpha :: proc(color: rl.Color, a: f32) -> rl.Color {
 	color := color
 	color.a = u8((a * f32(color.a) / 255) * 255)
 	return color
-}
-
-set_alpha :: proc {
-	set_alpha_u8,
-	set_alpha_f32,
 }
 
 is_key_ressed_repeat :: proc(key: rl.KeyboardKey) -> bool {
