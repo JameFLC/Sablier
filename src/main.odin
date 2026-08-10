@@ -150,7 +150,7 @@ main :: proc() {
 
 		rl.BeginDrawing()
 		{
-			rl.ClearBackground(COL_BACKGROUND)
+			rl.ClearBackground(rl.Color(COL_BACKGROUND))
 
 			// Finished countdown background rendering
 			{
@@ -169,7 +169,7 @@ main :: proc() {
 						f32(window_height),
 					},
 					{},
-					multiply_alpha({65, 65, 65, 55}, background_alpha),
+					rl.Color(multiply_alpha({65, 65, 65, 55}, background_alpha)),
 				)
 				rl.DrawRectangleGradientV(
 					0,
@@ -177,7 +177,7 @@ main :: proc() {
 					window_width,
 					window_height,
 					{255, 216, 145, 0},
-					multiply_alpha({255, 253, 218, 100}, background_alpha),
+					rl.Color(multiply_alpha({255, 253, 218, 100}, background_alpha)),
 				)
 			}
 
@@ -300,7 +300,7 @@ main :: proc() {
 					COL_ACCENT_CLICK,
 					&state.pause_btn_color_tween,
 				)
-				rl.DrawCircleV(circle_center_left, 14, background)
+				rl.DrawCircleV(circle_center_left, 14, rl.Color(background))
 				if state.timer.running {
 					draw_atlas_sprite_v(
 						circle_center_left,
@@ -322,8 +322,8 @@ main :: proc() {
 				}
 
 				if state.focused == .Play && state.focus_visible {
-					rl.DrawRing(circle_center_left, 14, 16, 0, 360, 24, COL_BACKGROUND)
-					rl.DrawRing(circle_center_left, 15.5, 17, 0, 360, 24, COL_TEXT_PRIMARY)
+					rl.DrawRing(circle_center_left, 14, 16, 0, 360, 24, rl.Color(COL_BACKGROUND))
+					rl.DrawRing(circle_center_left, 15.5, 17, 0, 360, 24, rl.Color(COL_TEXT_PRIMARY))
 				}
 
 				if signal == .Click {
@@ -364,13 +364,13 @@ main :: proc() {
 				)
 				icon = multiply_alpha(icon, opacity)
 
-				rl.DrawCircleV(circle_center_right, 15, outline)
-				rl.DrawCircleV(circle_center_right, 14, background)
+				rl.DrawCircleV(circle_center_right, 15, rl.Color(outline))
+				rl.DrawCircleV(circle_center_right, 14, rl.Color(background))
 				draw_atlas_sprite_v(circle_center_right, {0.5, 0.5}, atlas, .Header, .Reset, icon)
 
 				if state.focused == .Reset && state.focus_visible {
-					rl.DrawRing(circle_center_right, 14, 16, 0, 360, 24, COL_BACKGROUND)
-					rl.DrawRing(circle_center_right, 15.5, 17, 0, 360, 24, COL_TEXT_PRIMARY)
+					rl.DrawRing(circle_center_right, 14, 16, 0, 360, 24, rl.Color(COL_BACKGROUND))
+					rl.DrawRing(circle_center_right, 15.5, 17, 0, 360, 24, rl.Color(COL_TEXT_PRIMARY))
 				}
 
 				if signal == .Click {
@@ -408,11 +408,11 @@ main :: proc() {
 	}
 }
 
-draw_outline_rect :: proc(x, y, width, height: i32, color: rl.Color) {
-	rl.DrawRectangle(x, y, width, 1, color) //              Top
-	rl.DrawRectangle(x, y + height - 1, width, 1, color) // Bottom
-	rl.DrawRectangle(x, y + 1, 1, height - 2, color) //     Left
-	rl.DrawRectangle(x + width - 1, y + 1, 1, height - 2, color) //     Right
+draw_outline_rect :: proc(x, y, width, height: i32, color: Color) {
+	rl.DrawRectangle(x, y, width, 1, rl.Color(color)) //              Top
+	rl.DrawRectangle(x, y + height - 1, width, 1, rl.Color(color)) // Bottom
+	rl.DrawRectangle(x, y + 1, 1, height - 2, rl.Color(color)) //     Left
+	rl.DrawRectangle(x + width - 1, y + 1, 1, height - 2, rl.Color(color)) //     Right
 }
 
 draw_atlas_sprite :: proc(
@@ -420,7 +420,7 @@ draw_atlas_sprite :: proc(
 	atlas: Atlas,
 	font_size: Font_Size,
 	key: Sprite_Key,
-	color: rl.Color,
+	color: Color,
 ) -> (
 	ok: bool,
 ) {
@@ -443,7 +443,7 @@ draw_atlas_sprite :: proc(
 		rl.Rectangle{x, y, f32(rect.w), f32(rect.h)},
 		{0, 0},
 		0,
-		color,
+		rl.Color(color),
 	)
 	return true
 }
@@ -453,7 +453,7 @@ draw_atlas_sprite_v :: proc(
 	atlas: Atlas,
 	font_size: Font_Size,
 	key: Sprite_Key,
-	color: rl.Color,
+	color: Color,
 ) -> (
 	ok: bool,
 ) {
@@ -481,7 +481,7 @@ draw_atlas_sprite_v :: proc(
 		rl.Rectangle{pos.x - offset.x, pos.y - offset.y, f32(rect.w), f32(rect.h)},
 		{0, 0},
 		0,
-		color,
+		rl.Color(color),
 	)
 	return true
 }
@@ -489,13 +489,13 @@ draw_atlas_sprite_v :: proc(
 draw_atlas :: proc(x, y: i32, atlas: Atlas) {
 	rl.DrawTexture(atlas.texture, x, y, rl.WHITE)
 	for key, value in atlas.font_16 {
-		draw_outline_rect(x + value.x, y + value.y, value.w, value.h, rl.RED)
+		draw_outline_rect(x + value.x, y + value.y, value.w, value.h, {255, 0, 0, 255})
 	}
 	for key, value in atlas.font_36 {
-		draw_outline_rect(x + value.x, y + value.y, value.w, value.h, rl.GREEN)
+		draw_outline_rect(x + value.x, y + value.y, value.w, value.h, {0, 255, 0, 255})
 	}
 	for key, value in atlas.font_12 {
-		draw_outline_rect(x + value.x, y + value.y, value.w, value.h, rl.BLUE)
+		draw_outline_rect(x + value.x, y + value.y, value.w, value.h, {0, 0, 255, 255})
 	}
 }
 
@@ -570,7 +570,7 @@ draw_clock :: proc(
 	atlas: Atlas,
 	font_size: Font_Size,
 	formated_timer: Formated_Timer,
-	color: rl.Color,
+	color: Color,
 ) {
 	font := get_font_from_size(atlas, font_size)
 
@@ -622,7 +622,7 @@ chrome_button :: proc(
 	pos: rl.Vector2,
 	atlas: Atlas,
 	key: Sprite_Key,
-	highlight_color: rl.Color,
+	highlight_color: Color,
 	mouse: rl.Vector2,
 ) {
 	button_rectangle := rl.Rectangle {
@@ -635,7 +635,7 @@ chrome_button :: proc(
 	background :=
 		highlight_color if rl.CheckCollisionPointRec(mouse, button_rectangle) else COL_TRANSPARENT
 
-	rl.DrawRectanglePro(button_rectangle, {}, 0, background)
+	rl.DrawRectanglePro(button_rectangle, {}, 0, rl.Color(background))
 
 	icon_texture_rectangle, _ := get_atlas_sprite(atlas, .Header, .Close)
 	icon_rectangle := rectangle_from_texture_rect(icon_texture_rectangle)
@@ -647,7 +647,7 @@ chrome_button :: proc(
 draw_rounded_rectangle :: proc(
 	pos, alignement, size: rl.Vector2,
 	corner_radius: f32,
-	color: rl.Color,
+	color: Color,
 ) {
 	if size.x == 0 || size.y == 0 do return
 
@@ -659,7 +659,7 @@ draw_rounded_rectangle :: proc(
 		height = size.y,
 	}
 	roundness := min(1, 2 * max(corner_radius / size.x, corner_radius / size.y))
-	rl.DrawRectangleRounded(rect, roundness, 24, color)
+	rl.DrawRectangleRounded(rect, roundness, 24, rl.Color(color))
 }
 
 formated_from_time :: proc(t: time.Time) -> (result: Formated_Timer) {
@@ -728,10 +728,10 @@ color_from_signal :: proc(signal: Signal, none, hovered, clicked: rl.Color) -> r
 
 animated_color_from_signal :: proc(
 	signal: Signal,
-	none, hovered, clicked: rl.Color,
+	none, hovered, clicked: Color,
 	color_tween: ^Button_Color_Tween,
 ) -> (
-	result: rl.Color,
+	result: Color,
 ) {
 	is_hovered := signal == .Hovered || signal == .Click
 	is_clicked := signal == .Click
@@ -751,7 +751,7 @@ animated_color_from_signal :: proc(
 
 lerp_f32 :: proc "contextless" (a, b: f32, t: $E) -> (x: f32) {return a * (1 - t) + b * t}
 
-lerp_color :: proc "contextless" (a, b: rl.Color, t: $E) -> (x: rl.Color) {
+lerp_color :: proc "contextless" (a, b: Color, t: $E) -> (x: Color) {
 	x.r = cast(u8)(f32(a.r) * (1 - t) + f32(b.r) * t)
 	x.g = cast(u8)(f32(a.g) * (1 - t) + f32(b.g) * t)
 	x.b = cast(u8)(f32(a.b) * (1 - t) + f32(b.b) * t)
@@ -760,13 +760,13 @@ lerp_color :: proc "contextless" (a, b: rl.Color, t: $E) -> (x: rl.Color) {
 }
 
 
-set_alpha :: proc(color: rl.Color, a: u8) -> rl.Color {
+set_alpha :: proc(color: Color, a: u8) -> Color {
 	color := color
 	color.a = u8((f32(a) * f32(color.a) / 255) * 255)
 	return color
 }
 
-multiply_alpha :: proc(color: rl.Color, a: f32) -> rl.Color {
+multiply_alpha :: proc(color: Color, a: f32) -> Color {
 	color := color
 	color.a = u8((a * f32(color.a) / 255) * 255)
 	return color
