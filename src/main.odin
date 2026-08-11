@@ -154,7 +154,7 @@ main :: proc() {
 
 			// Finished countdown background rendering
 			{
-				noise_texture_offset := rl.Vector2 {
+				noise_texture_offset := Vector2 {
 					f32((tick / 10 * 4152) % 6789),
 					f32((tick / 10 * 4152) % 6789),
 				}
@@ -424,7 +424,7 @@ draw_outline_rect :: proc(x, y, width, height: i32, color: Color) {
 }
 
 draw_atlas_sprite :: proc(
-	x, y: f32,
+	pos: Vector2,
 	atlas: Atlas,
 	font_size: Font_Size,
 	key: Sprite_Key,
@@ -448,7 +448,7 @@ draw_atlas_sprite :: proc(
 	rl.DrawTexturePro(
 		atlas.texture,
 		rl.Rectangle{f32(rect.x), f32(rect.y), f32(rect.w), f32(rect.h)},
-		rl.Rectangle{x, y, f32(rect.w), f32(rect.h)},
+		rl.Rectangle{pos.x, pos.y, f32(rect.w), f32(rect.h)},
 		{0, 0},
 		0,
 		rl.Color(color),
@@ -457,7 +457,7 @@ draw_atlas_sprite :: proc(
 }
 
 draw_atlas_sprite_v :: proc(
-	pos, alignement: rl.Vector2,
+	pos, alignement: Vector2,
 	atlas: Atlas,
 	font_size: Font_Size,
 	key: Sprite_Key,
@@ -478,7 +478,7 @@ draw_atlas_sprite_v :: proc(
 	rect, found := get_atlas_sprite(atlas, font_size, key)
 	if !found do return false
 
-	offset := rl.Vector2 {
+	offset := Vector2 {
 		lerp_f32(0, f32(rect.w), alignement.x),
 		lerp_f32(0, f32(rect.h), alignement.y),
 	}
@@ -512,14 +512,14 @@ measure_clock_size :: proc(
 	atlas: Atlas,
 	font_size: Font_Size,
 ) -> (
-	clock_size: rl.Vector2,
+	clock_size: Vector2,
 	individual_number_rect, individual_colon_rect: Texture_Rect,
 ) {
 	font := get_font_from_size(atlas, font_size)
 
 	individual_number_rect = font[.Zero]
 	individual_colon_rect = font[.Colon]
-	clock_size = rl.Vector2 {
+	clock_size = Vector2 {
 		f32(individual_number_rect.w) * 6 + f32(individual_colon_rect.w) * 2,
 		f32(individual_number_rect.h),
 	}
@@ -527,7 +527,7 @@ measure_clock_size :: proc(
 }
 
 draw_clock_selection :: proc(
-	pos, alignement: rl.Vector2,
+	pos, alignement: Vector2,
 	atlas: Atlas,
 	font_size: Font_Size,
 	focused: Focus_ID,
@@ -538,7 +538,7 @@ draw_clock_selection :: proc(
 	num_offset := f32(number_rect.w)
 	colon_offset := f32(colon_rect.w)
 
-	offset := rl.Vector2 {
+	offset := Vector2 {
 		lerp_f32(0, clock_size.x, alignement.x),
 		lerp_f32(0, clock_size.y, alignement.y),
 	}
@@ -574,7 +574,7 @@ draw_clock_selection :: proc(
 }
 
 draw_clock :: proc(
-	pos, alignement: rl.Vector2,
+	pos, alignement: Vector2,
 	atlas: Atlas,
 	font_size: Font_Size,
 	formated_timer: Formated_Timer,
@@ -584,7 +584,7 @@ draw_clock :: proc(
 
 	clock_size, number_rect, colon_rect := measure_clock_size(atlas, font_size)
 
-	offset := rl.Vector2 {
+	offset := Vector2 {
 		lerp_f32(0, clock_size.x, alignement.x),
 		lerp_f32(0, clock_size.y, alignement.y),
 	}
@@ -592,28 +592,29 @@ draw_clock :: proc(
 
 	if formated_timer.is_negative {
 		minus_rect := font[.Minus]
-		draw_atlas_sprite(pen.x - f32(minus_rect.w), pen.y, atlas, font_size, .Minus, color)
+		offset := Vector2{f32(font[.Minus].w), 0}
+		draw_atlas_sprite(pen.x - offset, atlas, font_size, .Minus, color)
 	}
 
-	draw_atlas_sprite(pen.x, pen.y, atlas, font_size, formated_timer.h1, color)
+	draw_atlas_sprite(pen, atlas, font_size, formated_timer.h1, color)
 	pen.x += f32(number_rect.w)
-	draw_atlas_sprite(pen.x, pen.y, atlas, font_size, formated_timer.h0, color)
+	draw_atlas_sprite(pen, atlas, font_size, formated_timer.h0, color)
 	pen.x += f32(number_rect.w)
 
-	draw_atlas_sprite(pen.x, pen.y, atlas, font_size, .Colon, color)
+	draw_atlas_sprite(pen, atlas, font_size, .Colon, color)
 	pen.x += f32(colon_rect.w)
 
-	draw_atlas_sprite(pen.x, pen.y, atlas, font_size, formated_timer.m1, color)
+	draw_atlas_sprite(pen, atlas, font_size, formated_timer.m1, color)
 	pen.x += f32(number_rect.w)
-	draw_atlas_sprite(pen.x, pen.y, atlas, font_size, formated_timer.m0, color)
+	draw_atlas_sprite(pen, atlas, font_size, formated_timer.m0, color)
 	pen.x += f32(number_rect.w)
 
-	draw_atlas_sprite(pen.x, pen.y, atlas, font_size, .Colon, color)
+	draw_atlas_sprite(pen, atlas, font_size, .Colon, color)
 	pen.x += f32(colon_rect.w)
 
-	draw_atlas_sprite(pen.x, pen.y, atlas, font_size, formated_timer.s1, color)
+	draw_atlas_sprite(pen, atlas, font_size, formated_timer.s1, color)
 	pen.x += f32(number_rect.w)
-	draw_atlas_sprite(pen.x, pen.y, atlas, font_size, formated_timer.s0, color)
+	draw_atlas_sprite(pen, atlas, font_size, formated_timer.s0, color)
 	pen.x += f32(number_rect.w)
 
 }
@@ -626,11 +627,11 @@ CHROME_BUTTON_WIDTH :: 48
 CHROME_BUTTON_HEIGHT :: 32
 
 chrome_button :: proc(
-	pos: rl.Vector2,
+	pos: Vector2,
 	atlas: Atlas,
 	key: Sprite_Key,
 	highlight_color: Color,
-	mouse: rl.Vector2,
+	mouse: Vector2,
 ) {
 	button_rectangle := rl.Rectangle {
 		x      = pos.x,
@@ -648,7 +649,7 @@ chrome_button :: proc(
 	icon_rectangle := rectangle_from_texture_rect(icon_texture_rectangle)
 	icon_rectangle = center_rectangle(button_rectangle, icon_rectangle)
 
-	draw_atlas_sprite(icon_rectangle.x, icon_rectangle.y, atlas, .Header, key, COL_TEXT_PRIMARY)
+	draw_atlas_sprite({icon_rectangle.x, icon_rectangle.y}, atlas, .Header, key, COL_TEXT_PRIMARY)
 }
 
 clear_background :: proc(color: Color) {
@@ -656,7 +657,7 @@ clear_background :: proc(color: Color) {
 }
 
 draw_rounded_rectangle :: proc(
-	pos, alignement, size: rl.Vector2,
+	pos, alignement, size: Vector2,
 	corner_radius: f32,
 	color: Color,
 ) {
@@ -687,7 +688,7 @@ draw_rectangle_gradient_vertical :: proc(pos, alignement, size: Vector2, top, bo
 }
 
 draw_circle :: proc(center: Vector2, radius: f32, color: Color) {
-	rl.DrawCircleV(rl.Vector2(center), radius, rl.Color(color))
+	rl.DrawCircleV(center, radius, rl.Color(color))
 }
 
 draw_ring :: proc(
@@ -697,7 +698,7 @@ draw_ring :: proc(
 	color: Color,
 ) {
 	rl.DrawRing(
-		rl.Vector2(center),
+		center,
 		innerRadius,
 		outerRadius,
 		startAngle,
@@ -732,9 +733,9 @@ Signal :: enum {
 circle_button :: proc(
 	state: App_State,
 	id: Focus_ID,
-	pos: rl.Vector2,
+	pos: Vector2,
 	radius: f32,
-	mouse: rl.Vector2,
+	mouse: Vector2,
 ) -> Signal {
 	offset := mouse - pos
 	distance := math.sqrt(offset.x * offset.x + offset.y * offset.y)
