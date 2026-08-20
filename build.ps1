@@ -10,8 +10,8 @@ $ResourceFile = Join-Path $PSScriptRoot "app.rc"
 
 odin build (Join-Path $PSScriptRoot "src") `
     -out:"$(Join-Path $BuildDir 'Atlas.exe')" `
-    -extra-linker-flags:"/SUBSYSTEM:WINDOWS" `
     -debug `
+    -extra-linker-flags:"/SUBSYSTEM:WINDOWS" `
     -resource:$ResourceFile
 
     # For release build, remove the debug line and add:
