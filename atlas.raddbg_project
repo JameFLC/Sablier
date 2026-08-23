@@ -6,6 +6,6 @@ recent_file: path: "src/text/text_buffer.odin"
 target:
 {
   executable: "build/Atlas.exe"
-  working_directory: build
+  working_directory: "build/"
   enabled: 1
 }

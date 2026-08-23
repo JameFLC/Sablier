@@ -85,7 +85,7 @@ window_proc :: proc "stdcall" (
 			window = cast(^Window)cs.lpCreateParams
 			window.hwnd = hwnd
 			window.backdrop = .Mica
-			window.theme = .Dark
+			window.theme = .System
 			win.SetWindowLongPtrW(hwnd, win.GWLP_USERDATA, cast(win.LONG_PTR)uintptr(window))
 			return 1
 		}
@@ -167,9 +167,7 @@ window_proc :: proc "stdcall" (
 			if !is_window_maximized(hwnd) && 0 <= cursor_in_client.y && cursor_in_client.y < frame_y + padding do return win.HTTOP
 			if 0 <= cursor_in_client.y && cursor_in_client.y < frame_y + cast(i32)titlebar_height(hwnd) do return win.HTCAPTION
 
-
 			return win.HTCLIENT
-
 		}
 
 	case win.WM_KEYDOWN:
@@ -213,37 +211,33 @@ window_proc :: proc "stdcall" (
 			}
 		}
 
-	//  case WM_SETTINGCHANGE:
-	// if (lparam && lstrcmpiW((const wchar_t *)lparam, L"ImmersiveColorSet") == 0 &&
-	//     app.theme_mode == THEME_SYSTEM) {
-	//     apply_theme(hwnd);
-	//     render(hwnd);
-	// }
-	// break;
 	case win.WM_SETTINGCHANGE:
 		{
-			if l_param != 0 && window.theme == .System {
-				name_ptr := cast([^]u16)uintptr(l_param)
+			if window.theme == .System {
+				is_settings_name_equal :: proc(l_param: win.LPARAM, compare: string) -> bool {
+					if l_param == 0 do return false
+					name_ptr := cast([^]u16)uintptr(l_param)
 
-				if name_ptr != nil {
+					if name_ptr == nil do return false
+
 					// Find the null terminator
 					length := 0
-					for name_ptr[length] != 0 {
-						length += 1
-					}
+					for name_ptr[length] != 0 do length += 1
+
 					name_utf16 := name_ptr[:length]
 
 					// UTF-16 can expand to at most 3 bytes per u16 code unit.
-					buf := make([]u8, length * 3)
-					defer delete(buf)
+					decoded_buffer := make([]u8, length * 3)
+					defer delete(decoded_buffer)
 
-					written := utf16.decode_to_utf8(buf, name_utf16)
-					setting_name := string(buf[:written])
-					if strings.equal_fold(setting_name, "ImmersiveColorSet") {
-						apply_theme(window)
-					}
+					written := utf16.decode_to_utf8(decoded_buffer, name_utf16)
+					setting_name := string(decoded_buffer[:written])
+
+					return strings.equal_fold(setting_name, compare)
 				}
-
+				if is_settings_name_equal(l_param, "ImmersiveColorSet") {
+					apply_theme(window)
+				}
 			}
 		}
 	case win.WM_DESTROY:
@@ -347,10 +341,10 @@ set_custom_title_bar :: proc "contextless" (window: ^Window, enabled: bool) {
 
 	style := cast(win.UINT)win.GetWindowLongW(window.hwnd, win.GWL_STYLE)
 	if enabled {
-        style &= ~win.WS_CAPTION
-    } else {
-        style |= win.WS_CAPTION
-    }
+		style &= ~win.WS_CAPTION
+	} else {
+		style |= win.WS_CAPTION
+	}
 
 	win.SetWindowLongW(window.hwnd, win.GWL_STYLE, i32(style))
 	recalculate_size(window.hwnd)
