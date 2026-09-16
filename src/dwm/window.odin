@@ -1,5 +1,6 @@
 package dwm
 
+import "vendor:windows/wasapi"
 import "base:runtime"
 import "core:strings"
 import win "core:sys/windows"
@@ -24,6 +25,7 @@ Window :: struct {
 	extend_into_titlebar: bool,
 	theme:                Theme,
 	backdrop:             Backdrop,
+	renderer:             Renderer,
 }
 
 make_window :: proc(instance: win.HINSTANCE) -> (window: ^Window, ok: bool) {
@@ -91,6 +93,9 @@ window_proc :: proc "stdcall" (
 		}
 	case win.WM_CREATE:
 		{
+			rect: win.RECT; win.GetClientRect(window.hwnd, &rect)
+			if init_renderer(window, uint(rect.right), uint(rect.bottom)) do place_renderer(window)
+
 			corner_pref := win.DWM_WINDOW_CORNER_PREFERENCE.DEFAULT
 			win.DwmSetWindowAttribute(
 				hwnd,
@@ -106,7 +111,6 @@ window_proc :: proc "stdcall" (
 	case win.WM_NCCALCSIZE:
 		{
 			if !window.extend_into_titlebar do return win.DefWindowProcW(hwnd, msg, w_param, l_param)
-
 
 			dpi := win.GetDpiForWindow(hwnd)
 			frame: struct {
@@ -238,6 +242,24 @@ window_proc :: proc "stdcall" (
 				if is_settings_name_equal(l_param, "ImmersiveColorSet") {
 					apply_theme(window)
 				}
+			}
+		}
+	case win.WM_PAINT:
+		{
+			// We still have to satisfy the update region even though the pixels come
+			// from DirectComposition, or Windows would send WM_PAINT forever.
+			ps: win.PAINTSTRUCT
+			win.BeginPaint(hwnd, &ps)
+			win.EndPaint(hwnd, &ps)
+			{
+				transparent := [4]f32{0, 0, 0, 0}
+				window.renderer.ctx->ClearRenderTargetView(window.renderer.rtv, &transparent)
+
+				draw_simple_rectangle(&window.renderer, 0, 0, 120, 80, RGBA{1, 1, 1, 1})
+				
+				draw_simple_rectangle(&window.renderer, 200, 100, 250, 120, RGBA{1, 0, 1, 0.5})
+				
+				window.renderer.swap_chain->Present(0, {});
 			}
 		}
 	case win.WM_DESTROY:
