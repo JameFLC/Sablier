@@ -1,7 +1,7 @@
 package dwm
 
-import "vendor:windows/wasapi"
 import "base:runtime"
+import "core:image/png"
 import "core:strings"
 import win "core:sys/windows"
 import "core:unicode/utf16"
@@ -26,11 +26,12 @@ Window :: struct {
 	theme:                Theme,
 	backdrop:             Backdrop,
 	renderer:             Renderer,
+	texture:              Texture_2D,
 }
 
 make_window :: proc(instance: win.HINSTANCE) -> (window: ^Window, ok: bool) {
 	win.SetProcessDpiAwarenessContext(win.DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2)
-
+	
 	window = new(Window)
 
 	wc := win.WNDCLASSEXW {
@@ -107,6 +108,11 @@ window_proc :: proc "stdcall" (
 			apply_theme(window)
 			apply_backdrop(window)
 			recalculate_size(hwnd)
+
+			img, err := png.load("D:/SynologyDrive/Photos/Randoom/Brainless Cat.png", {.return_metadata})
+			defer png.destroy(img)
+
+			window.texture, _ = upload_bitmap_to_gpu(&window.renderer, img)
 		}
 	case win.WM_NCCALCSIZE:
 		{
@@ -127,6 +133,7 @@ window_proc :: proc "stdcall" (
 			client.bottom -= frame.y + padding
 
 			if is_window_maximized(hwnd) do client.top += frame.y + padding
+
 			return 0
 		}
 	case win.WM_NCHITTEST:
@@ -248,19 +255,17 @@ window_proc :: proc "stdcall" (
 		{
 			// We still have to satisfy the update region even though the pixels come
 			// from DirectComposition, or Windows would send WM_PAINT forever.
+
 			ps: win.PAINTSTRUCT
 			win.BeginPaint(hwnd, &ps)
 			win.EndPaint(hwnd, &ps)
 			{
-				transparent := [4]f32{0, 0, 0, 0}
-				window.renderer.ctx->ClearRenderTargetView(window.renderer.rtv, &transparent)
-
-				draw_simple_rectangle(&window.renderer, 0, 0, 120, 80, RGBA{1, 1, 1, 1})
-				
-				draw_simple_rectangle(&window.renderer, 200, 100, 250, 120, RGBA{1, 0, 1, 0.5})
-				
-				window.renderer.swap_chain->Present(0, {});
+				render(window)
 			}
+		}
+	case win.WM_SIZE:
+		{
+			render(window)
 		}
 	case win.WM_DESTROY:
 		{
@@ -272,6 +277,24 @@ window_proc :: proc "stdcall" (
 		}
 	}
 	return 0
+}
+
+render :: proc(window: ^Window) {
+	rect: win.RECT; win.GetClientRect(window.hwnd, &rect)
+	resize_renderer(&window.renderer, uint(rect.right), uint(rect.bottom))
+
+	transparent := [4]f32{0, 0, 0, 0}
+	window.renderer.ctx->ClearRenderTargetView(window.renderer.rtv, &transparent)
+
+	draw_simple_rectangle_relative(&window.renderer, 0, 0.3, 0, 0.3, RGBA{1, 0, 0, 1})
+	draw_simple_rectangle_relative(&window.renderer, 0.7, 1, 0, 0.3, RGBA{0, 1, 0, 1})
+	draw_simple_rectangle_relative(&window.renderer, 0, 0.3, 0.7, 1, RGBA{0, 0, 1, 1})
+	draw_simple_rectangle_relative(&window.renderer, 0.7, 1, 0.7, 1, RGBA{1, 1, 0, 1})
+
+
+	draw_simple_texture(&window.renderer, &window.texture, 0.3, 0.7, 0.3, 0.7, 0, 1, 0, 1)
+
+	window.renderer.swap_chain->Present(0, {})
 }
 
 apply_theme :: proc "contextless" (window: ^Window) {

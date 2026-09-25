@@ -1,6 +1,9 @@
 package dwm
 
+import "core:bytes"
+import img "core:image"
 import win "core:sys/windows"
+
 import d3d "vendor:directx/d3d11"
 import dxgi "vendor:directx/dxgi"
 
@@ -18,7 +21,7 @@ Renderer :: struct {
 }
 
 init_renderer :: proc(window: ^Window, width, height: uint) -> (succeeded: bool) {
-	width, height:= width, height
+	width, height := width, height
 	renderer: ^Renderer = &window.renderer
 
 	dxgi_device: ^dxgi.IDevice
@@ -110,6 +113,26 @@ create_render_target_view :: proc(renderer: ^Renderer) -> (succeeded: bool) {
 	return win.SUCCEEDED(result)
 }
 
+release_render_target_view :: proc(renderer: ^Renderer) {
+	// release(&renderer.rtv)
+	renderer.rtv->Release()
+	renderer.rtv = nil
+}
+
+resize_renderer :: proc(renderer: ^Renderer, width, height: uint) -> (succeded: bool) {
+	if renderer == nil do return
+	if width == 0 || height == 0 do return
+	if renderer.width == width && renderer.height == height do return true
+
+	release_render_target_view(renderer)
+	if win.FAILED(renderer.swap_chain->ResizeBuffers(0, u32(width), u32(height), .UNKNOWN, {})) do return
+
+	renderer.width = width
+	renderer.height = height
+	create_render_target_view(renderer)
+	return true
+}
+
 release :: proc(com: ^(^$T)) {
 	if com != nil {
 		com^->Release()
@@ -120,11 +143,117 @@ release :: proc(com: ^(^$T)) {
 place_renderer :: proc(window: ^Window) {
 	window_rect: win.RECT; win.GetWindowRect(window.hwnd, &window_rect)
 	client_origin: win.POINT; win.ClientToScreen(window.hwnd, &client_origin)
-	window.renderer.dcomp_visual->SetOffsetX((f32)(client_origin.x - window_rect.left))
-	window.renderer.dcomp_visual->SetOffsetX((f32)(client_origin.y - window_rect.top))
+	// window.renderer.dcomp_visual->SetOffsetX((f32)(client_origin.x - window_rect.left))
+	// window.renderer.dcomp_visual->SetOffsetX((f32)(client_origin.y - window_rect.top))
 	window.renderer.dcomp_device->Commit()
 }
 
 reset_render :: proc(renderer: ^Renderer) {
 
+}
+
+/*
+internal Texture2D LoadTexture2D(Renderer* d3d, Image image)
+    {
+        Texture2D result = {};
+        result.size.width = image.width;
+        result.size.height = image.height;
+        D3D11_TEXTURE2D_DESC textureDescription = {};
+        textureDescription.Width = image.width;
+        textureDescription.Height = image.height;
+        textureDescription.MipLevels = 1;
+        textureDescription.ArraySize = 1;
+        textureDescription.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
+        textureDescription.SampleDesc.Count = 1;
+        textureDescription.Usage = D3D11_USAGE_IMMUTABLE;
+        textureDescription.BindFlags = D3D11_BIND_SHADER_RESOURCE;
+
+        D3D11_SUBRESOURCE_DATA textureSRD = {};
+        textureSRD.pSysMem = image.bytes;
+        textureSRD.SysMemPitch = image.width * 4;
+
+        d3d->device->CreateTexture2D(&textureDescription, &textureSRD, &result.texture);
+        d3d->device->CreateShaderResourceView(result.texture, nullptr, &result.srv);
+
+        return result;
+    }
+*/
+
+Texture_2D :: struct {
+	texture:              ^d3d.ITexture2D,
+	shader_resource_view: ^d3d.IShaderResourceView,
+}
+
+upload_bitmap_to_gpu :: proc(
+	renderer: ^Renderer,
+	image: ^img.Image,
+) -> (
+	result: Texture_2D,
+	ok: bool,
+) {
+	assert(image.channels == 3 || image.channels == 4)
+
+	pixel_count := image.width * image.height
+
+	// D3D texture is always RGBA8.
+	rgba := make([]u8, pixel_count * 4)
+	defer delete(rgba)
+
+	if image.channels == 3 {
+		for i in 0..<pixel_count {
+			src := i * 3
+			dst := i * 4
+
+			rgba[dst + 0] = image.pixels.buf[src + 0]
+			rgba[dst + 1] = image.pixels.buf[src + 1]
+			rgba[dst + 2] = image.pixels.buf[src + 2]
+			rgba[dst + 3] = 255
+		}
+	} else {
+		copy(rgba, image.pixels.buf[:pixel_count * 4])
+	}
+
+	description := d3d.TEXTURE2D_DESC {
+		Width     = u32(image.width),
+		Height    = u32(image.height),
+		MipLevels = 1,
+		ArraySize = 1,
+		Format    = .R8G8B8A8_UNORM,
+
+		SampleDesc = {
+			Count = 1,
+		},
+
+		Usage     = .IMMUTABLE,
+		BindFlags = {.SHADER_RESOURCE},
+	}
+
+	sub_resource_data := d3d.SUBRESOURCE_DATA {
+		pSysMem     = rawptr(&rgba[0]),
+		SysMemPitch = u32(image.width * 4),
+	}
+
+	hr := renderer.device->CreateTexture2D(
+		&description,
+		&sub_resource_data,
+		&result.texture,
+	)
+
+	if win.FAILED(hr) {
+		return result, false
+	}
+
+	hr = renderer.device->CreateShaderResourceView(
+		result.texture,
+		nil,
+		&result.shader_resource_view,
+	)
+
+	if win.FAILED(hr) {
+		result.texture->Release()
+		result.texture = nil
+		return result, false
+	}
+
+	return result, true
 }

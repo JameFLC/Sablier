@@ -25,9 +25,8 @@ main :: proc() {
 
 	instance := win.HINSTANCE(win.GetModuleHandleW(nil))
 	window, ok := dwm.make_window(instance)
-
 	win.ShowWindow(window.hwnd, win.SW_SHOW)
-
+	
 	shouldQuit := false
 	outer: for !shouldQuit {
 		msg: win.MSG
