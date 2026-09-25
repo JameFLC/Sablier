@@ -6,6 +6,8 @@ import "tween"
 ////////////////////////////////////////////////////////////////////////////////
 //// Types
 
+//// Interactions
+
 None :: enum {
 	None,
 }
@@ -58,9 +60,81 @@ Number_Command :: union {
 	Number_Key,
 }
 
+//// Animation
+
 Button_Color_Tween :: struct {
 	hover, clicked: tween.Tween,
 }
+
+//// Rendering
+
+Circle_Command :: struct {
+	pos:    Vec2,
+	radius: f32,
+	color:  Color,
+}
+
+Ring_Command :: struct {
+	pos:       Vec2,
+	radius:    f32,
+	thickness: f32,
+	color:     Color,
+}
+
+Rectangle_Command :: struct {
+	pos:    Vec2,
+	size:   Vec2,
+	corner: f32,
+	color:  Color,
+}
+
+Rectangle_Ring_Command :: struct {
+	pos:       Vec2,
+	size:      Vec2,
+	corner:    f32,
+	thickness: f32,
+	color:     Color,
+}
+
+Sprite_ID :: enum {
+	Noise,
+}
+
+Sprite_Command :: struct {
+	pos:      Vec2,
+	size:     Vec2,
+	tex_pos: Vec2, // In pixel right now
+	tex_size:   Vec2, // In pixel right now
+	kind:     Sprite_ID,
+	color:    Color,
+}
+
+Horizontal_Gradient_Command :: struct {
+	pos:          Vec2,
+	size:         Vec2,
+	top_color:    Color,
+	bottom_color: Color,
+}
+
+Atlas_Command :: struct {
+	pos: Vec2,
+	font_size: Font_Size,
+	key: Sprite_Key,
+	color: Color,
+}
+
+
+Draw_Command :: union {
+	Circle_Command,
+	Ring_Command,
+	Rectangle_Command,
+	Rectangle_Ring_Command,
+	Sprite_Command,
+	Horizontal_Gradient_Command,
+	Atlas_Command,
+}
+
+//// State
 
 App_State :: struct {
 	// Time
@@ -94,10 +168,13 @@ App_State :: struct {
 	reset_btn_outl_tween:        Button_Color_Tween,
 	reset_btn_fill_tween:        Button_Color_Tween,
 	reset_btn_icon_tween:        Button_Color_Tween,
+
+	// Rendering
+	draw_commands:               [dynamic; 50]Draw_Command,
 }
 
 ////////////////////////////////////////////////////////////////////////////////
-//// Timer functions
+//// Timer procedures
 
 app_timer_set_duration :: proc(state: ^App_State, duration: time.Duration) {
 	state.duration = duration
@@ -179,7 +256,14 @@ app_user_focusing_edit_box :: proc(state: ^App_State) -> (result: bool) {
 }
 
 ////////////////////////////////////////////////////////////////////////////////
-//// General functions
+//// Rendering procedures
+
+append_draw_command :: proc(state: ^App_State, command: Draw_Command) {
+	append_fixed_capacity_elem(&state.draw_commands, command)
+}
+
+////////////////////////////////////////////////////////////////////////////////
+//// General procedures
 
 // Create an app state with default values
 make_app :: proc() -> (app: App_State) {
@@ -202,6 +286,9 @@ make_app :: proc() -> (app: App_State) {
 
 // Update the internal of the app state
 app_update :: proc(state: ^App_State) {
+	// Reset the rendering
+	clear(&state.draw_commands)
+
 	if state.mode == .Edit {
 		if state.timer.running {
 			state.mode = .CountDown
@@ -290,6 +377,69 @@ app_update :: proc(state: ^App_State) {
 		}
 	}
 
+	append_draw_command(
+		state,
+		Rectangle_Command {
+			pos = {50, 50},
+			size = {80, 30},
+			corner = 10,
+			color = {255, 0, 255, 127},
+		},
+	)
+
+	append_draw_command(
+		state,
+		Circle_Command{pos = {200, 120}, radius = 20, color = {255, 255, 0, 50}},
+	)
+
+	append_draw_command(
+		state,
+		Ring_Command{pos = {220, 120}, radius = 20, thickness = 4, color = {255, 255, 0, 50}},
+	)
+
+	append_draw_command(
+		state,
+		Rectangle_Ring_Command {
+			pos = {80, 50},
+			size = {80, 30},
+			corner = 10,
+			thickness = 5,
+			color = {255, 0, 255, 127},
+		},
+	)
+
+
+	append_draw_command(
+		state,
+		Horizontal_Gradient_Command {
+			pos = {250, 20},
+			size = {40, 60},
+			top_color = {255, 0, 255, 20},
+			bottom_color = {218, 97, 151, 255},
+		},
+	)
+
+	append_draw_command(
+		state,
+		Sprite_Command {
+			pos = {250, 100},
+			size = {80, 80},
+			tex_pos = {0, 0},
+			tex_size = {80, 80},
+			kind = .Noise,
+			color = {255, 200, 180, 200}
+		},
+	)
+
+	append_draw_command(
+		state,
+		Atlas_Command {
+			pos = {130, 130},
+			font_size = .Regular,
+			key = .Zero,
+			color = {255, 255, 255, 255}
+		}
+	)
 
 	//// Easing animation
 	{

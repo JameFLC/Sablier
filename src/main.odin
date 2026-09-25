@@ -66,7 +66,7 @@ main :: proc() {
 			window_height = rl.GetScreenHeight()
 		}
 
-		window_size := Vector2{f32(window_width), f32(window_height)}
+		window_size := Vec2{f32(window_width), f32(window_height)}
 		center := window_size / 2
 
 		last_timer_mode = state.mode
@@ -154,7 +154,7 @@ main :: proc() {
 
 			// Finished countdown background rendering
 			{
-				noise_texture_offset := Vector2 {
+				noise_texture_offset := Vec2 {
 					f32((tick / 10 * 4152) % 6789),
 					f32((tick / 10 * 4152) % 6789),
 				}
@@ -292,7 +292,7 @@ main :: proc() {
 				tween.value(state.button_centering_tween),
 			)
 
-			circle_center := Vector2{center.x, f32(window_height) - 16 - 14}
+			circle_center := Vec2{center.x, f32(window_height) - 16 - 14}
 			circle_center_left := circle_center
 			circle_center_left.x += bottom_buttons_horizontal_offset
 
@@ -405,6 +405,38 @@ main :: proc() {
 			rl.EndShaderMode()
 		}
 
+		for draw_command in state.draw_commands {
+
+			switch c in draw_command {
+			case Circle_Command:
+				if c.radius <= 0 do break
+				rl.DrawCircleV(c.pos, c.radius, rl.Color(c.color))
+			case Ring_Command:
+				if c.radius <= 0 || c.thickness <= 0 do break
+				rl.DrawRing(c.pos, c.radius - c.thickness, c.radius, 0, 360, 24, rl.Color(c.color))
+			case Rectangle_Command:
+				draw_rounded_rectangle(c.pos, {}, c.size, c.corner, c.color)
+			case Rectangle_Ring_Command:
+				draw_rounded_rectangle_ring(c.pos, {}, c.size, c.corner, c.thickness, c.color)
+			case Sprite_Command:
+				rl.DrawTexturePro(
+					noise_texture,
+					rl.Rectangle{c.tex_pos.x, c.tex_pos.y, c.tex_size.x, c.tex_size.y},
+					rl.Rectangle{c.pos.x, c.pos.y, c.size.x, c.size.y},
+					{},
+					0,
+					rl.Color(c.color),
+				)
+			case Horizontal_Gradient_Command:
+				draw_rectangle_gradient_vertical(c.pos, {}, c.size, c.top_color, c.bottom_color)
+			case Atlas_Command:
+				rl.BeginShaderMode(text_shader)
+				draw_atlas_sprite(c.pos, atlas, c.font_size, c.key, c.color)
+				rl.EndShaderMode()
+			}
+		}
+
+
 		rl.EndDrawing()
 
 		tick += 1
@@ -424,7 +456,7 @@ draw_outline_rect :: proc(x, y, width, height: i32, color: Color) {
 }
 
 draw_atlas_sprite :: proc(
-	pos: Vector2,
+	pos: Vec2,
 	atlas: Atlas,
 	font_size: Font_Size,
 	key: Sprite_Key,
@@ -457,7 +489,7 @@ draw_atlas_sprite :: proc(
 }
 
 draw_atlas_sprite_v :: proc(
-	pos, alignement: Vector2,
+	pos, alignement: Vec2,
 	atlas: Atlas,
 	font_size: Font_Size,
 	key: Sprite_Key,
@@ -478,10 +510,7 @@ draw_atlas_sprite_v :: proc(
 	rect, found := get_atlas_sprite(atlas, font_size, key)
 	if !found do return false
 
-	offset := Vector2 {
-		lerp_f32(0, f32(rect.w), alignement.x),
-		lerp_f32(0, f32(rect.h), alignement.y),
-	}
+	offset := Vec2{lerp_f32(0, f32(rect.w), alignement.x), lerp_f32(0, f32(rect.h), alignement.y)}
 
 	rl.DrawTexturePro(
 		atlas.texture,
@@ -512,14 +541,14 @@ measure_clock_size :: proc(
 	atlas: Atlas,
 	font_size: Font_Size,
 ) -> (
-	clock_size: Vector2,
+	clock_size: Vec2,
 	individual_number_rect, individual_colon_rect: Texture_Rect,
 ) {
 	font := get_font_from_size(atlas, font_size)
 
 	individual_number_rect = font[.Zero]
 	individual_colon_rect = font[.Colon]
-	clock_size = Vector2 {
+	clock_size = Vec2 {
 		f32(individual_number_rect.w) * 6 + f32(individual_colon_rect.w) * 2,
 		f32(individual_number_rect.h),
 	}
@@ -527,7 +556,7 @@ measure_clock_size :: proc(
 }
 
 draw_clock_selection :: proc(
-	pos, alignement: Vector2,
+	pos, alignement: Vec2,
 	atlas: Atlas,
 	font_size: Font_Size,
 	focused: Focus_ID,
@@ -538,7 +567,7 @@ draw_clock_selection :: proc(
 	num_offset := f32(number_rect.w)
 	colon_offset := f32(colon_rect.w)
 
-	offset := Vector2 {
+	offset := Vec2 {
 		lerp_f32(0, clock_size.x, alignement.x),
 		lerp_f32(0, clock_size.y, alignement.y),
 	}
@@ -574,7 +603,7 @@ draw_clock_selection :: proc(
 }
 
 draw_clock :: proc(
-	pos, alignement: Vector2,
+	pos, alignement: Vec2,
 	atlas: Atlas,
 	font_size: Font_Size,
 	formated_timer: Formated_Timer,
@@ -584,7 +613,7 @@ draw_clock :: proc(
 
 	clock_size, number_rect, colon_rect := measure_clock_size(atlas, font_size)
 
-	offset := Vector2 {
+	offset := Vec2 {
 		lerp_f32(0, clock_size.x, alignement.x),
 		lerp_f32(0, clock_size.y, alignement.y),
 	}
@@ -592,7 +621,7 @@ draw_clock :: proc(
 
 	if formated_timer.is_negative {
 		minus_rect := font[.Minus]
-		offset := Vector2{f32(font[.Minus].w), 0}
+		offset := Vec2{f32(font[.Minus].w), 0}
 		draw_atlas_sprite(pen.x - offset, atlas, font_size, .Minus, color)
 	}
 
@@ -627,11 +656,11 @@ CHROME_BUTTON_WIDTH :: 48
 CHROME_BUTTON_HEIGHT :: 32
 
 chrome_button :: proc(
-	pos: Vector2,
+	pos: Vec2,
 	atlas: Atlas,
 	key: Sprite_Key,
 	highlight_color: Color,
-	mouse: Vector2,
+	mouse: Vec2,
 ) {
 	button_rectangle := rl.Rectangle {
 		x      = pos.x,
@@ -656,11 +685,7 @@ clear_background :: proc(color: Color) {
 	rl.ClearBackground(rl.Color(COL_BACKGROUND))
 }
 
-draw_rounded_rectangle :: proc(
-	pos, alignement, size: Vector2,
-	corner_radius: f32,
-	color: Color,
-) {
+draw_rounded_rectangle :: proc(pos, alignement, size: Vec2, corner_radius: f32, color: Color) {
 	if size.x == 0 || size.y == 0 do return
 
 	pos := pos - (size * alignement)
@@ -674,7 +699,26 @@ draw_rounded_rectangle :: proc(
 	rl.DrawRectangleRounded(rect, roundness, 24, rl.Color(color))
 }
 
-draw_rectangle_gradient_vertical :: proc(pos, alignement, size: Vector2, top, bottom: Color) {
+draw_rounded_rectangle_ring :: proc(
+	pos, alignement, size: Vec2,
+	corner_radius: f32,
+	thickness: f32,
+	color: Color,
+) {
+	if size.x == 0 || size.y == 0 do return
+
+	pos := pos - (size * alignement)
+	rect := rl.Rectangle {
+		x      = pos.x + thickness,
+		y      = pos.y + thickness,
+		width  = size.x - thickness * 2,
+		height = size.y - thickness * 2,
+	}
+	roundness := min(1, 2 * max(corner_radius / size.x, corner_radius / size.y))
+	rl.DrawRectangleRoundedLinesEx(rect, roundness, 24, thickness, rl.Color(color))
+}
+
+draw_rectangle_gradient_vertical :: proc(pos, alignement, size: Vec2, top, bottom: Color) {
 	pos := pos - (size * alignement)
 
 	rl.DrawRectangleGradientV(
@@ -687,25 +731,17 @@ draw_rectangle_gradient_vertical :: proc(pos, alignement, size: Vector2, top, bo
 	)
 }
 
-draw_circle :: proc(center: Vector2, radius: f32, color: Color) {
+draw_circle :: proc(center: Vec2, radius: f32, color: Color) {
 	rl.DrawCircleV(center, radius, rl.Color(color))
 }
 
 draw_ring :: proc(
-	center: Vector2,
+	center: Vec2,
 	innerRadius, outerRadius: f32,
 	startAngle, endAngle: f32,
 	color: Color,
 ) {
-	rl.DrawRing(
-		center,
-		innerRadius,
-		outerRadius,
-		startAngle,
-		endAngle,
-		24,
-		rl.Color(color),
-	)
+	rl.DrawRing(center, innerRadius, outerRadius, startAngle, endAngle, 24, rl.Color(color))
 }
 
 formated_from_time :: proc(t: time.Time) -> (result: Formated_Timer) {
@@ -733,9 +769,9 @@ Signal :: enum {
 circle_button :: proc(
 	state: App_State,
 	id: Focus_ID,
-	pos: Vector2,
+	pos: Vec2,
 	radius: f32,
-	mouse: Vector2,
+	mouse: Vec2,
 ) -> Signal {
 	offset := mouse - pos
 	distance := math.sqrt(offset.x * offset.x + offset.y * offset.y)
