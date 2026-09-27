@@ -48,10 +48,14 @@ Font_Size :: enum {
 
 Font_Map :: map[Sprite_Key]Texture_Rect
 
-Atlas :: struct {
+Atlas_MetaData :: struct {
 	font_16: Font_Map,
 	font_36: Font_Map,
 	font_12: Font_Map,
+}
+
+Atlas :: struct {
+	using metadata: Atlas_MetaData,
 	texture: rl.Texture,
 }
 
@@ -111,14 +115,14 @@ make_atlas :: proc() -> Atlas {
 	return result
 }
 
-get_font_from_size :: proc(atlas: Atlas, font_size: Font_Size) -> (font_map: Font_Map) {
+get_font_from_size :: proc(atlas_data: Atlas_MetaData, font_size: Font_Size) -> (font_map: Font_Map) {
 	switch font_size {
 	case .Regular:
-		font_map = atlas.font_36
+		font_map = atlas_data.font_36
 	case .Header:
-		font_map = atlas.font_16
+		font_map = atlas_data.font_16
 	case .Secondary:
-		font_map = atlas.font_12
+		font_map = atlas_data.font_12
 	}
 	return
 }

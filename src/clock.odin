@@ -1,6 +1,7 @@
 package main
 
 import "core:time"
+import "core:time/timezone"
 
 Formated_Timer :: struct {
 	h1, h0, m1, m0, s1, s0: Number_Key,
@@ -77,5 +78,20 @@ duration_from_formated :: proc(formated: Formated_Timer) -> (result: time.Durati
 	result += time.Duration(number_from_key(formated.m0)) * MINUTE
 	result += time.Duration(number_from_key(formated.s1) * 10) * SECOND
 	result += time.Duration(number_from_key(formated.s0)) * SECOND
+	return
+}
+
+formated_from_time :: proc(t: time.Time) -> (result: Formated_Timer) {
+	date_time, ok := time.time_to_datetime(t)
+	reg, r_ok := timezone.region_load("local") // needs freeing, only really needs to be done once
+	defer timezone.region_destroy(reg)
+	date_time, ok = timezone.datetime_to_tz(date_time, reg)
+	assert(ok && r_ok, "There is a time issue")
+
+	timer :=
+		time.Duration(date_time.hour) * HOUR +
+		time.Duration(date_time.minute) * MINUTE +
+		time.Duration(date_time.second) * SECOND
+	result = formated_from_duration(timer)
 	return
 }

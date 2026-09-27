@@ -1,6 +1,7 @@
 package main
 
 import "core:time"
+import "core:math"
 import "tween"
 
 ////////////////////////////////////////////////////////////////////////////////
@@ -103,8 +104,8 @@ Sprite_ID :: enum {
 Sprite_Command :: struct {
 	pos:      Vec2,
 	size:     Vec2,
-	tex_pos: Vec2, // In pixel right now
-	tex_size:   Vec2, // In pixel right now
+	tex_pos:  Vec2, // In pixel right now
+	tex_size: Vec2, // In pixel right now
 	kind:     Sprite_ID,
 	color:    Color,
 }
@@ -117,12 +118,15 @@ Horizontal_Gradient_Command :: struct {
 }
 
 Atlas_Command :: struct {
-	pos: Vec2,
-	font_size: Font_Size,
-	key: Sprite_Key,
-	color: Color,
+	pos, align: Vec2,
+	font_size:  Font_Size,
+	key:        Sprite_Key,
+	color:      Color,
 }
 
+Clear_Command :: struct {
+	color: Color,
+}
 
 Draw_Command :: union {
 	Circle_Command,
@@ -132,9 +136,36 @@ Draw_Command :: union {
 	Sprite_Command,
 	Horizontal_Gradient_Command,
 	Atlas_Command,
+	Clear_Command,
 }
 
 //// State
+
+Key_State :: enum {
+	Down,
+	Click,
+	//...
+}
+
+Key_States :: bit_set[Key_State]
+
+Mouse_State :: struct {
+	pos:         Vec2,
+	button_left: Key_States,
+}
+
+Keyboard_Command :: enum {
+	Enter,
+}
+
+Keyboard_Commands :: bit_set[Keyboard_Command]
+
+Signal :: enum {
+	None,
+	Hovered,
+	Click,
+	Down,
+}
 
 App_State :: struct {
 	// Time
@@ -171,6 +202,8 @@ App_State :: struct {
 
 	// Rendering
 	draw_commands:               [dynamic; 50]Draw_Command,
+	window_size:                 Vec2,
+	atlas_data:                  Atlas_MetaData,
 }
 
 ////////////////////////////////////////////////////////////////////////////////
@@ -262,30 +295,204 @@ append_draw_command :: proc(state: ^App_State, command: Draw_Command) {
 	append_fixed_capacity_elem(&state.draw_commands, command)
 }
 
+draw_command_clock_selection :: proc(
+	state: ^App_State,
+	pos: Vec2,
+	atlas: Atlas_MetaData,
+	font_size: Font_Size,
+	focused: Focus_ID,
+	alpha: f32,
+) {
+	_, number_rect, colon_rect := measure_clock_size(atlas, font_size)
+
+	num_offset := f32(number_rect.w)
+	colon_offset := f32(colon_rect.w)
+
+	pen := pos
+
+	switch focused {
+	case .Play:
+		fallthrough
+	case .Reset:
+		return
+	case .Edit_H1:
+		pen.x += 0
+	case .Edit_H0:
+		pen.x += num_offset
+	case .Edit_M1:
+		pen.x += num_offset * 2 + colon_offset
+	case .Edit_M0:
+		pen.x += num_offset * 3 + colon_offset
+	case .Edit_S1:
+		pen.x += num_offset * 4 + colon_offset * 2
+	case .Edit_S0:
+		pen.x += num_offset * 5 + colon_offset * 2
+	}
+
+	PADDING :: Vec2{1, 1}
+	number_rect_size := Vec2{f32(number_rect.w), f32(number_rect.h)}
+	append_draw_command(
+		state,
+		Rectangle_Command {
+			pos = pen - PADDING,
+			size = number_rect_size + PADDING * 2,
+			corner = 4,
+			color = multiply_alpha(COL_ACCENT, alpha),
+		},
+	)
+}
+
+measure_clock_size :: proc(
+	atlas_data: Atlas_MetaData,
+	font_size: Font_Size,
+) -> (
+	clock_size: Vec2,
+	individual_number_rect, individual_colon_rect: Texture_Rect,
+) {
+	font := get_font_from_size(atlas_data, font_size)
+
+	individual_number_rect = font[.Zero]
+	individual_colon_rect = font[.Colon]
+	clock_size = Vec2 {
+		f32(individual_number_rect.w) * 6 + f32(individual_colon_rect.w) * 2,
+		f32(individual_number_rect.h),
+	}
+	return
+}
+
+draw_command_clock :: proc(
+	state: ^App_State,
+	pos: Vec2,
+	atlas: Atlas_MetaData,
+	font_size: Font_Size,
+	formated_timer: Formated_Timer,
+	color: Color,
+) {
+	font := get_font_from_size(atlas, font_size)
+
+	clock_size, number_rect, colon_rect := measure_clock_size(atlas, font_size)
+
+
+	pen := pos
+
+	if formated_timer.is_negative {
+		minus_rect := font[.Minus]
+		offset := Vec2{f32(font[.Minus].w), 0}
+		append_draw_command(state, Atlas_Command{pen - offset, {}, font_size, .Minus, color})
+	}
+
+	append_draw_command(state, Atlas_Command{pen, {}, font_size, formated_timer.h1, color})
+	pen.x += f32(number_rect.w)
+	append_draw_command(state, Atlas_Command{pen, {}, font_size, formated_timer.h0, color})
+	pen.x += f32(number_rect.w)
+
+	append_draw_command(state, Atlas_Command{pen, {}, font_size, .Colon, color})
+	pen.x += f32(colon_rect.w)
+
+	append_draw_command(state, Atlas_Command{pen, {}, font_size, formated_timer.m1, color})
+	pen.x += f32(number_rect.w)
+	append_draw_command(state, Atlas_Command{pen, {}, font_size, formated_timer.m0, color})
+	pen.x += f32(number_rect.w)
+
+	append_draw_command(state, Atlas_Command{pen, {}, font_size, .Colon, color})
+	pen.x += f32(colon_rect.w)
+
+	append_draw_command(state, Atlas_Command{pen, {}, font_size, formated_timer.s1, color})
+	pen.x += f32(number_rect.w)
+	append_draw_command(state, Atlas_Command{pen, {}, font_size, formated_timer.s0, color})
+	pen.x += f32(number_rect.w)
+
+}
+
+circle_button_signal :: proc(
+	state: App_State,
+	id: Focus_ID,
+	pos: Vec2,
+	radius: f32,
+	mouse: Mouse_State,
+	keyboard: Keyboard_Commands,
+) -> Signal {
+	offset := mouse.pos - pos
+	distance := math.sqrt(offset.x * offset.x + offset.y * offset.y)
+	if distance < radius {
+		if .Down in mouse.button_left {
+			if .Click in mouse.button_left {
+				return .Click
+			}
+			return .Down
+		}
+		return .Hovered
+	}
+
+	if id == state.focused {
+		if .Enter in keyboard {
+			return .Click
+		}
+	}
+
+	return .None
+}
+
+CHROME_BUTTON_WIDTH :: 48
+CHROME_BUTTON_HEIGHT :: 32
+// TODO make this a real button at some point
+draw_chrome_button :: proc(
+	state: ^App_State,
+	pos: Vec2,
+	key: Sprite_Key,
+	highlight_color: Color,
+	mouse: Mouse_State,
+) {
+	size := Vec2{CHROME_BUTTON_WIDTH, CHROME_BUTTON_HEIGHT}
+
+	is_hovering :=
+		(pos.x < mouse.pos.x && mouse.pos.x <= pos.x + size.x) &&
+		(pos.y < mouse.pos.y && mouse.pos.y <= pos.y + size.y)
+
+	background := highlight_color if is_hovering else COL_TRANSPARENT
+
+	append_draw_command(state, Rectangle_Command{pos = pos, size = size, color = background})
+
+	icon_center := pos + size / 2
+
+	append_draw_command(
+		state,
+		Atlas_Command {
+			pos = icon_center,
+			align = {0.5, 0.5},
+			font_size = .Header,
+			key = key,
+			color = COL_TEXT_PRIMARY,
+		},
+	)
+}
+
+
 ////////////////////////////////////////////////////////////////////////////////
 //// General procedures
 
 // Create an app state with default values
-make_app :: proc() -> (app: App_State) {
-	app_set_focus(&app, .Edit_H1, true)
+make_app :: proc(atlas: Atlas_MetaData) -> (state: App_State) {
+	app_set_focus(&state, .Edit_H1, true)
 
-	app.pause_progress_color_tween = tween.make()
-	app.over_background_alpha_tween = tween.make()
-	app.timer_transform_tween = tween.make()
-	app.edit_box_alpha_tween = tween.make(1)
-	app.edit_cursor_alpha_tween = tween.make(0.40)
+	state.pause_progress_color_tween = tween.make()
+	state.over_background_alpha_tween = tween.make()
+	state.timer_transform_tween = tween.make()
+	state.edit_box_alpha_tween = tween.make(1)
+	state.edit_cursor_alpha_tween = tween.make(0.40)
 
-	app.progress_bar_alpha_tween = tween.make()
-	app.button_centering_tween = tween.make(1)
-	app.reset_button_alpha_tween = tween.make()
+	state.progress_bar_alpha_tween = tween.make()
+	state.button_centering_tween = tween.make(1)
+	state.reset_button_alpha_tween = tween.make()
 
-	app.end_time_clock_alpha_tween = tween.make()
+	state.end_time_clock_alpha_tween = tween.make()
 
+	state.atlas_data = atlas
 	return
 }
 
 // Update the internal of the app state
-app_update :: proc(state: ^App_State) {
+app_update :: proc(state: ^App_State, mouse: Mouse_State, keyboard: Keyboard_Commands) {
 	// Reset the rendering
 	clear(&state.draw_commands)
 
@@ -364,7 +571,6 @@ app_update :: proc(state: ^App_State) {
 	state.focus_visible = state.focus_visibility_command
 
 	if state.mode == .Edit {
-
 		switch f in state.focused {
 		case Control_Focus_ID:
 		case Edit_Focus_ID:
@@ -376,70 +582,6 @@ app_update :: proc(state: ^App_State) {
 			}
 		}
 	}
-
-	append_draw_command(
-		state,
-		Rectangle_Command {
-			pos = {50, 50},
-			size = {80, 30},
-			corner = 10,
-			color = {255, 0, 255, 127},
-		},
-	)
-
-	append_draw_command(
-		state,
-		Circle_Command{pos = {200, 120}, radius = 20, color = {255, 255, 0, 50}},
-	)
-
-	append_draw_command(
-		state,
-		Ring_Command{pos = {220, 120}, radius = 20, thickness = 4, color = {255, 255, 0, 50}},
-	)
-
-	append_draw_command(
-		state,
-		Rectangle_Ring_Command {
-			pos = {80, 50},
-			size = {80, 30},
-			corner = 10,
-			thickness = 5,
-			color = {255, 0, 255, 127},
-		},
-	)
-
-
-	append_draw_command(
-		state,
-		Horizontal_Gradient_Command {
-			pos = {250, 20},
-			size = {40, 60},
-			top_color = {255, 0, 255, 20},
-			bottom_color = {218, 97, 151, 255},
-		},
-	)
-
-	append_draw_command(
-		state,
-		Sprite_Command {
-			pos = {250, 100},
-			size = {80, 80},
-			tex_pos = {0, 0},
-			tex_size = {80, 80},
-			kind = .Noise,
-			color = {255, 200, 180, 200}
-		},
-	)
-
-	append_draw_command(
-		state,
-		Atlas_Command {
-			pos = {130, 130},
-			font_size = .Regular,
-			key = .Zero,
-			color = {255, 255, 255, 255}
-		}
-	)
 
 	//// Easing animation
 	{
@@ -466,7 +608,6 @@ app_update :: proc(state: ^App_State) {
 			.Circular_Out if edit_mode else .Cubic_In_Out,
 			400 * MILLISECOND,
 		)
-
 		tween.to(
 			&state.edit_box_alpha_tween,
 			0 if timer_mode else 1,
@@ -478,30 +619,26 @@ app_update :: proc(state: ^App_State) {
 			&state.edit_cursor_alpha_tween,
 			0.40 if edit_mode else 0,
 			.Circular_Out,
-			200 * MILLISECOND,
+			600 * MILLISECOND,
 		)
-
 		tween.to(
 			&state.progress_bar_alpha_tween,
 			1 if timer_mode else 0,
 			.Circular_Out if timer_mode else .Circular_Out,
 			(600 if timer_mode else 300) * MILLISECOND,
 		)
-
 		tween.to(
 			&state.button_centering_tween,
 			1 if edit_mode else 0,
 			.Circular_Out,
 			200 * MILLISECOND,
 		)
-
 		tween.to(
 			&state.reset_button_alpha_tween,
 			0 if edit_mode else 1,
 			.Circular_Out,
 			(200 if edit_mode else 300) * MILLISECOND,
 		)
-
 		tween.to(
 			&state.end_time_clock_alpha_tween,
 			0 if edit_mode else 1,
@@ -509,6 +646,360 @@ app_update :: proc(state: ^App_State) {
 			(300 if edit_mode else 200) * MILLISECOND,
 			(0 if edit_mode else 50) * MILLISECOND,
 		)
+	}
+
+	//// Rendering
+	append_draw_command(state, Clear_Command{color = COL_BACKGROUND})
+
+	// Finished countdown background rendering
+	{
+		time_ms := time_to_ms(time.now())
+		noise_texture_offset := Vec2 {
+			f32((time_ms / 160 * 4152) % 6789),
+			f32((time_ms / 160 * 4152) % 6789),
+		}
+		background_alpha := tween.value(state.over_background_alpha_tween)
+		append_draw_command(
+			state,
+			Sprite_Command {
+				pos = {},
+				size = state.window_size,
+				tex_pos = noise_texture_offset,
+				tex_size = state.window_size,
+				kind = .Noise,
+				color = multiply_alpha({65, 65, 65, 55}, background_alpha),
+			},
+		)
+		append_draw_command(
+			state,
+			Horizontal_Gradient_Command {
+				pos = {},
+				size = state.window_size,
+				top_color = COL_GRADIENT_TOP,
+				bottom_color = multiply_alpha(COL_GRADIENT_BOTTOM, background_alpha),
+			},
+		)
+	}
+	remaining := app_remaining_time(state)
+	// Timer
+	{
+		TIMER_SIZE :: Vec2{160, 48}
+		TIMER_MIDDLE :: Vec2{160 / 2, 48 / 2}
+
+		timer_center := state.window_size / 2
+		timer_center.y -= tween.value(state.timer_transform_tween) * 5
+		// Edit background
+		{
+			// Edit box background
+			append_draw_command(
+				state,
+				Rectangle_Command {
+					pos = timer_center - TIMER_MIDDLE,
+					size = TIMER_SIZE,
+					corner = 4,
+					color = multiply_alpha(
+						COL_EDIT_BACKGROUND,
+						tween.value(state.edit_box_alpha_tween),
+					),
+				},
+			)
+			// Edit box outline
+			append_draw_command(
+				state,
+				Rectangle_Ring_Command {
+					pos = timer_center - TIMER_MIDDLE,
+					size = TIMER_SIZE,
+					corner = 4,
+					thickness = 1,
+					color = multiply_alpha(
+						COL_EDIT_OUTLINE_1,
+						tween.value(state.edit_box_alpha_tween),
+					),
+				},
+			)
+		}
+		timer_clock_size, _, _ := measure_clock_size(state.atlas_data, .Regular)
+		// Progress bar
+		{
+			progress_bar_alpha := tween.value(state.progress_bar_alpha_tween)
+			progress_bar_pos_y := timer_center.y + TIMER_MIDDLE.y
+			// Progress bar base
+			BASE_HEIGHT: f32 : 2
+			append_draw_command(
+				state,
+				Rectangle_Command {
+					pos = {
+						timer_center.x - timer_clock_size.x / 2,
+						progress_bar_pos_y - BASE_HEIGHT / 2,
+					},
+					size = {timer_clock_size.x, BASE_HEIGHT},
+					corner = 2,
+					color = multiply_alpha(COL_PROGRESS, progress_bar_alpha),
+				},
+			)
+			// Progress bar highlight
+			remaining_time_fraction := max(0, (f32(remaining) / f32(state.duration)))
+			fill_color := lerp_color(
+				COL_PROGRESS_INACTIVE,
+				COL_ACCENT,
+				tween.value(state.pause_progress_color_tween),
+			)
+			if remaining_time_fraction > 0 {
+				HIGHLIGHT_HEIGHT: f32 : 3
+				remaining_width := timer_clock_size.x * remaining_time_fraction
+				horizontal_offset := timer_clock_size.x - remaining_width
+				append_draw_command(
+					state,
+					Rectangle_Command {
+						pos = {
+							timer_center.x - timer_clock_size.x / 2 + horizontal_offset,
+							progress_bar_pos_y - HIGHLIGHT_HEIGHT / 2,
+						},
+						size = {remaining_width, HIGHLIGHT_HEIGHT},
+						corner = 4,
+						color = multiply_alpha(fill_color, progress_bar_alpha),
+					},
+				)
+			}
+		}
+		// Clock
+		{
+			// Edit mode selection
+			draw_command_clock_selection(
+				state,
+				timer_center - timer_clock_size / 2,
+				state.atlas_data,
+				.Regular,
+				state.focused,
+				tween.value(state.edit_cursor_alpha_tween),
+			)
+			// Clock
+			draw_command_clock(
+				state,
+				timer_center - timer_clock_size / 2,
+				state.atlas_data,
+				.Regular,
+				formated_from_duration(remaining),
+				COL_TEXT_PRIMARY,
+			)
+		}
+		// Top Clock - Duration
+		{
+			top_clock_size, _, _ := measure_clock_size(state.atlas_data, .Header)
+			draw_command_clock(
+				state,
+				{(state.window_size.x - top_clock_size.x) / 2, 8},
+				state.atlas_data,
+				.Header,
+				formated_from_duration(state.duration),
+				COL_TEXT_PRIMARY,
+			)
+		}
+		// End time Clock
+		{
+			end_time_clock_size, _, _ := measure_clock_size(state.atlas_data, .Secondary)
+			draw_command_clock(
+				state,
+				{(state.window_size.x - end_time_clock_size.x) / 2, 28},
+				state.atlas_data,
+				.Secondary,
+				formated_from_time(state.end_time),
+				multiply_alpha(COL_TEXT_SECONDARY, tween.value(state.end_time_clock_alpha_tween)),
+			)
+		}
+		// Bottom buttons
+		{
+			// Distance between both button centers
+			BUTTONS_OFFSET_H :: 44
+			BUTTONS_RADIUS :: 14
+			OFFSET_FROM_WINDOW_BOTTOM :: 16
+			// Translate horizontaly the buttons to center them depending if one or two buttons are visible
+			bottom_buttons_offset_h := lerp_f32(
+				-BUTTONS_OFFSET_H / 2,
+				0,
+				tween.value(state.button_centering_tween),
+			)
+			window_center_h := (state.window_size.x / 2)
+			pause_button_center := Vec2 {
+				window_center_h + bottom_buttons_offset_h,
+				state.window_size.y - BUTTONS_RADIUS - OFFSET_FROM_WINDOW_BOTTOM,
+			}
+			reset_button_center := pause_button_center
+			reset_button_center.x += BUTTONS_OFFSET_H
+
+			// Pause button
+			{
+				signal := circle_button_signal(
+					state^,
+					.Play,
+					pause_button_center,
+					14,
+					mouse,
+					keyboard,
+				) // TODO replace
+				background := animated_color_from_signal(
+					signal,
+					COL_ACCENT,
+					COL_ACCENT_HOVER,
+					COL_ACCENT_CLICK,
+					&state.pause_btn_color_tween,
+				)
+				if signal == .Click {
+					app_timer_toggle(state)
+				}
+				append_draw_command(
+					state,
+					Circle_Command {
+						pos = pause_button_center,
+						radius = BUTTONS_RADIUS,
+						color = background,
+					},
+				)
+				if state.timer.running {
+					append_draw_command(
+						state,
+						Atlas_Command {
+							pause_button_center,
+							{0.5, 0.5},
+							.Header,
+							.Pause,
+							COL_BACKGROUND,
+						},
+					)
+				} else {
+					append_draw_command(
+						state,
+						Atlas_Command {
+							pause_button_center,
+							{0.45, 0.5},
+							.Header,
+							.Play,
+							COL_BACKGROUND,
+						},
+					)
+				}
+				if state.focused == .Play && state.focus_visible {
+					append_draw_command(
+						state,
+						Ring_Command {
+							pos = pause_button_center,
+							radius = BUTTONS_RADIUS + 2,
+							thickness = 2,
+							color = COL_BACKGROUND,
+						},
+					)
+					append_draw_command(
+						state,
+						Ring_Command {
+							pos = pause_button_center,
+							radius = BUTTONS_RADIUS + 3,
+							thickness = 1.5,
+							color = COL_TEXT_PRIMARY,
+						},
+					)
+				}
+			}
+			// Reset button
+			{
+				signal := circle_button_signal(
+					state^,
+					.Reset,
+					reset_button_center,
+					14,
+					mouse,
+					keyboard,
+				)
+
+				if state.mode == .Edit do signal = .None // Disable the reset button before the start of the countdown
+				opacity := tween.value(state.reset_button_alpha_tween)
+				outline := animated_color_from_signal(
+					signal,
+					COL_BTN_OUTLINE,
+					COL_BTN_OUTLINE_HOVER,
+					COL_BTN_OUTLINE_CLICK,
+					&state.reset_btn_outl_tween,
+				)
+				outline = multiply_alpha(outline, opacity)
+				background := animated_color_from_signal(
+					signal,
+					COL_BTN_FILL,
+					COL_BTN_FILL_HOVER,
+					COL_BTN_FILL_CLICK,
+					&state.reset_btn_fill_tween,
+				)
+				background = multiply_alpha(background, opacity)
+				icon := animated_color_from_signal(
+					signal,
+					COL_BTN_ICON,
+					COL_BTN_ICON_HOVER,
+					COL_BTN_ICON_CLICK,
+					&state.reset_btn_icon_tween,
+				)
+				icon = multiply_alpha(icon, opacity)
+				append_draw_command(
+					state,
+					Circle_Command {
+						pos = reset_button_center,
+						radius = BUTTONS_RADIUS,
+						color = background,
+					},
+				)
+				append_draw_command(
+					state,
+					Ring_Command {
+						pos = reset_button_center,
+						radius = BUTTONS_RADIUS + 1,
+						thickness = 1,
+						color = background,
+					},
+				)
+				append_draw_command(
+					state,
+					Atlas_Command{reset_button_center, {0.5, 0.5}, .Header, .Reset, icon},
+				)
+				if state.focused == .Reset && state.focus_visible {
+					append_draw_command(
+						state,
+						Ring_Command {
+							pos = reset_button_center,
+							radius = BUTTONS_RADIUS + 2,
+							thickness = 2,
+							color = COL_BACKGROUND,
+						},
+					)
+					append_draw_command(
+						state,
+						Ring_Command {
+							pos = reset_button_center,
+							radius = BUTTONS_RADIUS + 3,
+							thickness = 1.5,
+							color = COL_TEXT_PRIMARY,
+						},
+					)
+				}
+				if signal == .Click {
+					app_timer_pause(state)
+					app_reset(state)
+				}
+			}
+		}
+		// Chrome buttons
+		{
+			draw_chrome_button(
+				state,
+				{state.window_size.x - CHROME_BUTTON_WIDTH, 0},
+				.Close,
+				COL_BTN_CLOSE,
+				mouse,
+			)
+			draw_chrome_button(
+				state,
+				{state.window_size.x - CHROME_BUTTON_WIDTH * 2, 0},
+				.Minimize,
+				COL_BTN_MINIMIZE,
+				mouse,
+			)
+		}
 	}
 }
 
