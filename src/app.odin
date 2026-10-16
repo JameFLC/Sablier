@@ -3,7 +3,7 @@ package main
 import "core:time"
 import "core:math"
 import "tween"
-
+import "platform"
 ////////////////////////////////////////////////////////////////////////////////
 //// Types
 
@@ -140,25 +140,6 @@ Draw_Command :: union {
 }
 
 //// State
-
-Key_State :: enum {
-	Down,
-	Click,
-	//...
-}
-
-Key_States :: bit_set[Key_State]
-
-Mouse_State :: struct {
-	pos:         Vec2,
-	button_left: Key_States,
-}
-
-Keyboard_Command :: enum {
-	Enter,
-}
-
-Keyboard_Commands :: bit_set[Keyboard_Command]
 
 Signal :: enum {
 	None,
@@ -409,8 +390,8 @@ circle_button_signal :: proc(
 	id: Focus_ID,
 	pos: Vec2,
 	radius: f32,
-	mouse: Mouse_State,
-	keyboard: Keyboard_Commands,
+	mouse: platform.Mouse_State,
+	keyboard: platform.Keyboard_Commands,
 ) -> Signal {
 	offset := mouse.pos - pos
 	distance := math.sqrt(offset.x * offset.x + offset.y * offset.y)
@@ -425,7 +406,7 @@ circle_button_signal :: proc(
 	}
 
 	if id == state.focused {
-		if .Enter in keyboard {
+		if .Click in keyboard[.Enter] {
 			return .Click
 		}
 	}
@@ -441,7 +422,7 @@ draw_chrome_button :: proc(
 	pos: Vec2,
 	key: Sprite_Key,
 	highlight_color: Color,
-	mouse: Mouse_State,
+	mouse: platform.Mouse_State,
 ) {
 	size := Vec2{CHROME_BUTTON_WIDTH, CHROME_BUTTON_HEIGHT}
 
@@ -492,7 +473,7 @@ make_app :: proc(atlas: Atlas_MetaData) -> (state: App_State) {
 }
 
 // Update the internal of the app state
-app_update :: proc(state: ^App_State, mouse: Mouse_State, keyboard: Keyboard_Commands) {
+app_update :: proc(state: ^App_State, mouse: platform.Mouse_State, keyboard: platform.Keyboard_Commands) {
 	// Reset the rendering
 	clear(&state.draw_commands)
 
@@ -650,6 +631,7 @@ app_update :: proc(state: ^App_State, mouse: Mouse_State, keyboard: Keyboard_Com
 
 	//// Rendering
 	append_draw_command(state, Clear_Command{color = COL_BACKGROUND})
+	append_draw_command(state, Clear_Command{color = {255, 0, 0, 255}})
 
 	// Finished countdown background rendering
 	{

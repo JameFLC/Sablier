@@ -2,8 +2,6 @@
 
 package main
 
-import rl "vendor:raylib"
-
 Texture_Rect :: struct {
 	x, y, w, h: i32,
 }
@@ -42,7 +40,7 @@ Sprite_Key :: union {
 
 Font_Size :: enum {
 	Regular,
-	Header,	
+	Header,
 	Secondary,
 }
 
@@ -54,12 +52,14 @@ Atlas_MetaData :: struct {
 	font_12: Font_Map,
 }
 
+TexureType :: uint
+
 Atlas :: struct {
 	using metadata: Atlas_MetaData,
-	texture: rl.Texture,
+	texture: TexureType,
 }
 
-make_atlas :: proc() -> Atlas {
+atlas_metadata :: proc() -> Atlas_MetaData {
 	result := Atlas {
 		font_16 = {
 			.Zero = {x = 0, y = 0, w = 10, h = 16},
@@ -109,9 +109,7 @@ make_atlas :: proc() -> Atlas {
 			.Colon = {x = 80, y = 46, w = 2, h = 13},
 			.Minus = {x = 82, y = 46, w = 6, h = 13},
 		},
-		texture = rl.LoadTexture("./res/atlas.png"),
 	}
-
 	return result
 }
 
@@ -128,7 +126,7 @@ get_font_from_size :: proc(atlas_data: Atlas_MetaData, font_size: Font_Size) -> 
 }
 
 get_atlas_sprite :: proc(
-	atlas: Atlas,
+	atlas: Atlas_MetaData,
 	font_size: Font_Size,
 	key: Sprite_Key,
 ) -> (

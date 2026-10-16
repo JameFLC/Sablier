@@ -1,10 +1,20 @@
 package main
 
+import "base:runtime"
 import "core:fmt"
-
+import "core:image"
+import "core:image/png"
 import "core:mem"
+import win32 "core:sys/windows"
+import "platform"
+import d3d "vendor:directx/d3d11"
+import "win"
 
-import rl "vendor:raylib"
+g_atlas: Atlas_MetaData
+g_atlas_texture: win.Texture_2D
+g_grain_texture: ^win.Texture_2D
+g_atlas_shader: ^d3d.IPixelShader
+
 
 main :: proc() {
 	when ODIN_DEBUG {
@@ -22,351 +32,282 @@ main :: proc() {
 			mem.tracking_allocator_destroy(&track)
 		}
 	}
-	window_width, window_height: i32 = 300, 200
-	rl.SetConfigFlags({.MSAA_4X_HINT})
-	rl.InitWindow(window_width, window_height, "Sablier")
-	defer rl.CloseWindow()
-	rl.SetTargetFPS(60)
+	fmt.println("Starting ------------------------------")
+	g_atlas = atlas_metadata()
+	state := make_app(g_atlas)
+	state.window_size = {300, 200}
 
-	icon := rl.LoadImage("res/Sablier.png")
-	rl.SetWindowIcon(icon)
-	rl.UnloadImage(icon)
+	instance := win32.HINSTANCE(win32.GetModuleHandleW(nil))
+	window, window_creation_success := win.window_make(
+		instance,
+		"My good looking window",
+		i32(state.window_size.x),
+		i32(state.window_size.y + 32),
+		{.NoResize},
+	)
+	assert(window_creation_success)
+	win32.ShowWindow(window.hwnd, win32.SW_SHOW)
 
-	// Shader that treats gray image as white with alpha/coverage
-	text_shader := rl.LoadShader("res/shaders/base.vs", "res/shaders/maskToAlpha.fs")
+	{
+		width, height := win.client_size(window.hwnd)
+		state.window_size = {f32(width), f32(height)}
+	}
 
-	atlas := make_atlas()
-	state := make_app(atlas.metadata)
+	fmt.println("Window shown --------------------------")
 
-	// app_timer_set_duration(&state, 10 * SECOND)
-	noise_texture := rl.LoadTexture("./res/AcrylicNoise.png")
+	{
+		atlas_image, atlas_error := png.load_from_bytes(
+			#load("../res/atlas.png"),
+			{.alpha_add_if_missing},
+		)
+		defer image.destroy(atlas_image)
+		assert(atlas_error == nil, "Failed to load atlas.png")
+		load_ok: bool
+		g_atlas_texture, load_ok = win.upload_image_to_gpu(window.renderer, atlas_image)
+		assert(load_ok)
+		// g_atlas_texture = &atlas_texture
+		shader_loaded: win32.HRESULT
+		g_atlas_shader, shader_loaded = win.compile_pixel_shader(
+			window.renderer.device,
+			#load("../res/shaders/sprite.hlsl"),
+			"ps_mask_to_alpha_main",
+		)
+		assert(win.SUCCEEDED(shader_loaded))
+	}
 
-	// Maps the raylib keys to the app commands
-	timer_key_map :: []struct {
-		key:   rl.KeyboardKey,
-		value: Number_Key,
-	} {
-		{.ZERO, .Zero}, // Zero
-		{.KP_0, .Zero},
-		{.ONE, .One}, // One
-		{.KP_1, .One},
-		{.TWO, .Two}, // Two
-		{.KP_2, .Two},
-		{.THREE, .Three}, // Three
-		{.KP_3, .Three},
-		{.FOUR, .Four}, // Four
-		{.KP_4, .Four},
-		{.FIVE, .Five}, // Five
-		{.KP_5, .Five},
-		{.SIX, .Six}, // Six
-		{.KP_6, .Six},
-		{.SEVEN, .Seven}, // Seven
-		{.KP_7, .Seven},
-		{.EIGHT, .Eight}, // Eight
-		{.KP_8, .Eight},
-		{.NINE, .Nine}, // Nine
-		{.KP_9, .Nine},
+	{
+		grain_image, grain_error := png.load_from_bytes(
+			#load("../res/grain.png"),
+			{.alpha_add_if_missing},
+		)
+		defer image.destroy(grain_image)
+		assert(grain_error == nil, "Failed to load grain.png")
+		grain_texture, g_t_ok :=win.upload_image_to_gpu(window.renderer, grain_image)
+		assert(g_t_ok)
+		g_grain_texture = &grain_texture
+	}
+
+	shouldQuit := false
+	outer: for !shouldQuit {
+		msg: win32.MSG
+		for win32.PeekMessageW(&msg, nil, 0, 0, win32.PM_REMOVE) {
+			switch msg.message {
+			case win32.WM_QUIT:
+				shouldQuit = true
+				break outer
+			}
+			win32.TranslateMessage(&msg)
+			win32.DispatchMessageW(&msg)
+		}
+
+		set_key :: proc(
+			keyboard: ^platform.Keyboard_Commands,
+			command: platform.Keyboard_Command,
+			is_down: bool,
+		) {
+			key := &keyboard[command]
+
+			if is_down {
+				was_down := .Down in key
+				if was_down do key^ -= {.Click}
+				else do key^ += {.Click}
+				key^ += {.Down}
+			} else {
+				key^ = {}
+			}
+		}
+
+		set_key(&window.keyboard, .Shift, win.is_key_down(win32.VK_SHIFT))
+		set_key(&window.keyboard, .Ctrl, win.is_key_down(win32.VK_CONTROL))
+		set_key(&window.keyboard, .Tab, win.is_key_down(win32.VK_TAB))
+		set_key(&window.keyboard, .Left, win.is_key_down(win32.VK_LEFT))
+		set_key(&window.keyboard, .Right, win.is_key_down(win32.VK_RIGHT))
+		set_key(&window.keyboard, .Enter, win.is_key_down(win32.VK_RETURN))
+		set_key(&window.keyboard, .Space, win.is_key_down(win32.VK_SPACE))
+		set_key(&window.keyboard, .R, win.is_key_down(win32.VK_R))
+		////////////////////////////////////////////
+		is_zero_down := win.is_key_down(win32.VK_0) || win.is_key_down(win32.VK_NUMPAD0)
+		set_key(&window.keyboard, .Zero, is_zero_down)
+		is_one_down := win.is_key_down(win32.VK_1) || win.is_key_down(win32.VK_NUMPAD1)
+		set_key(&window.keyboard, .One, is_one_down)
+		is_two_down := win.is_key_down(win32.VK_2) || win.is_key_down(win32.VK_NUMPAD2)
+		set_key(&window.keyboard, .Two, is_two_down)
+		is_three_down := win.is_key_down(win32.VK_3) || win.is_key_down(win32.VK_NUMPAD3)
+		set_key(&window.keyboard, .Three, is_three_down)
+		is_four_down := win.is_key_down(win32.VK_4) || win.is_key_down(win32.VK_NUMPAD4)
+		set_key(&window.keyboard, .Four, is_four_down)
+		is_five_down := win.is_key_down(win32.VK_5) || win.is_key_down(win32.VK_NUMPAD5)
+		set_key(&window.keyboard, .Five, is_five_down)
+		is_six_down := win.is_key_down(win32.VK_6) || win.is_key_down(win32.VK_NUMPAD6)
+		set_key(&window.keyboard, .Six, is_six_down)
+		is_seven_down := win.is_key_down(win32.VK_7) || win.is_key_down(win32.VK_NUMPAD7)
+		set_key(&window.keyboard, .Seven, is_seven_down)
+		is_eight_down := win.is_key_down(win32.VK_8) || win.is_key_down(win32.VK_NUMPAD8)
+		set_key(&window.keyboard, .Eight, is_eight_down)
+		is_nine_down := win.is_key_down(win32.VK_9) || win.is_key_down(win32.VK_NUMPAD9)
+		set_key(&window.keyboard, .Nine, is_nine_down)
+
+		for state, type in window.keyboard {
+			if .Down in state do fmt.printfln("Key[%v]:%v", type, state)
+		}
+		update(&state, window.renderer, window.mouse, window.keyboard)
+
+		window_end_frame(window)
+	}
+
+	fmt.println("End of program-------------------------")
+	free_all(context.temp_allocator)
+}
+
+window_end_frame :: proc(window: ^win.Window) {
+	window.mouse.button_left = {}
+}
+
+update :: proc(
+	state: ^App_State,
+	renderer: ^win.Renderer,
+	mouse: platform.Mouse_State,
+	keyboard: platform.Keyboard_Commands,
+) {
+	////////////////////////////////////////////////////////////////////////////////
+	//// User inputs
+	mouse_pos := mouse.pos
+	shift := .Down in keyboard[.Shift]
+	ctrl := .Down in keyboard[.Ctrl]
+	state.window_size = Vec2(renderer.size)
+
+	if .Click in keyboard[.Space] do app_timer_toggle(state)
+	if .Click in keyboard[.Enter] {
+		if app_user_focusing_edit_box(state) {
+			app_timer_play(state)
+		}
+	}
+	if .Click in keyboard[.R] do app_reset(state)
+	if .Click in keyboard[.Tab] do app_set_focus(state, .Previous if shift else .Next, true)
+	if .Click in keyboard[.Right] do app_set_focus(state, .Next, true)
+	if .Click in keyboard[.Left] do app_set_focus(state, .Previous, true)
+	if mouse.button_left == {.Click} do app_set_focus(state, .Current, false)
+
+	number_key_from_keyboard :: proc(command: platform.Keyboard_Command) -> (Number_Key, bool) {
+		if command < .Zero || command > .Nine {
+			return nil, false
+		}
+
+		return Number_Key(command - .Zero), true
+	}
+
+	for command, type in keyboard {
+		if .Click in command {
+			if number_key, ok := number_key_from_keyboard(type); ok {
+				app_input_number(state, number_key)
+			}
+		}
+	}
+
+	// TODO: It would be nice to open a readme.md when pressing ctrl+h with informations:
+	// - key_bindings
+	// - customization guide
+
+	// TODO: At some point it could be nice to have something like a settings.ini/json to do customization
+	// - Accent color ??
+	// - Key binding ??
+	// - Animation settings ??
+
+	app_update(state, mouse, keyboard)
+
+	rgba_from_Color :: proc(color: Color) -> win.RGBA {
+		return {f32(color.r) / 255, f32(color.g) / 255, f32(color.b) / 255, f32(color.a) / 255}
 	}
 
 
-	tick: int
-	for !rl.WindowShouldClose() {
-
-		if rl.IsWindowResized() {
-			window_width = rl.GetScreenWidth()
-			window_height = rl.GetScreenHeight()
-		}
-
-		state.window_size = Vec2{f32(window_width), f32(window_height)}
-		center := state.window_size / 2
-
-
-		////////////////////////////////////////////////////////////////////////////////
-		//// User inputs
-
-		mouse_pos := rl.GetMousePosition()
-		shift := rl.IsKeyDown(.LEFT_SHIFT) || rl.IsKeyDown(.RIGHT_SHIFT)
-		alt := rl.IsKeyDown(.LEFT_ALT) || rl.IsKeyDown(.RIGHT_ALT)
-		ctrl := rl.IsKeyDown(.LEFT_CONTROL) || rl.IsKeyDown(.RIGHT_CONTROL)
-
-		if rl.IsKeyPressed(.SPACE) do app_timer_toggle(&state)
-
-		for timer_key in timer_key_map {
-			if rl.IsKeyPressed(timer_key.key) {
-				app_input_number(&state, timer_key.value)
-				break
+	for draw_command in state.draw_commands {
+		switch c in draw_command {
+		case Circle_Command:
+			if c.radius <= 0 do break
+			// rl.DrawCircleV(c.pos, c.radius, rl.Color(c.color))
+			offset := c.radius
+			win.draw_simple_rectangle(renderer, c.pos, c.radius, rgba_from_Color({255, 0, 0, 100}))
+		case Ring_Command:
+			if c.radius <= 0 || c.thickness <= 0 do break
+			// rl.DrawRing(c.pos, c.radius - c.thickness, c.radius, 0, 360, 24, rl.Color(c.color))
+			// win.draw_simple_rectangle()
+			offset := c.radius
+			win.draw_simple_rectangle(renderer, c.pos, c.radius, rgba_from_Color({0, 0, 255, 100}))
+		case Rectangle_Command:
+			{
+				// draw_rounded_rectangle(c.pos, {}, c.size, c.corner, c.color)
+				win.draw_simple_rectangle(renderer, c.pos, c.size, rgba_from_Color(c.color))
 			}
-		}
-
-		if rl.IsKeyPressed(.ENTER) || rl.IsKeyPressed(.KP_ENTER) {
-			if app_user_focusing_edit_box(&state) {
-				app_timer_play(&state)
+		case Rectangle_Ring_Command:
+			{
+				// draw_rounded_rectangle_ring(c.pos, {}, c.size, c.corner, c.thickness, c.color)
+				win.draw_simple_rectangle(renderer, c.pos, c.size, rgba_from_Color(c.color))
 			}
-		}
+		case Sprite_Command:
+			{
+				texture_size := Vec2{f32(g_grain_texture.width), f32(g_grain_texture.height)}
+				uv_begin := c.tex_pos / texture_size
+				uv_end := (c.tex_pos + c.tex_size) / texture_size
 
-		if rl.IsKeyPressed(.R) do app_reset(&state)
-		if is_key_ressed_repeat(.TAB) do app_set_focus(&state, .Previous if shift else .Next, true)
-		if is_key_ressed_repeat(.RIGHT) do app_set_focus(&state, .Next, true)
-		if is_key_ressed_repeat(.LEFT) do app_set_focus(&state, .Previous, true)
-		if rl.IsMouseButtonDown(.LEFT) do app_set_focus(&state, .Current, false)
-
-		// TODO: It would be nice to open a readme.md when pressing ctrl+h with informations:
-		// - key_bindings
-		// - customization guide
-
-		// TODO: At some point it could be nice to have something like a settings.ini/json to do customization
-		// - Accent color ??
-		// - Key binding ??
-		// - Animation settings ??
-
-		mouse_state := Mouse_State {
-			pos = mouse_pos,
-		}
-		if rl.IsMouseButtonDown(.LEFT) do mouse_state.button_left += {.Down}
-		if rl.IsMouseButtonPressed(.LEFT) do mouse_state.button_left += {.Click}
-
-		keyboard_state: Keyboard_Commands
-		if rl.IsKeyPressed(.ENTER) || rl.IsKeyPressed(.KP_ENTER) do keyboard_state += {.Enter}
-
-		// App update
-
-		app_update(&state, mouse_state, keyboard_state)
-
-		// Rendering
-
-		rl.BeginDrawing()
-		{
-			for draw_command in state.draw_commands {
-				switch c in draw_command {
-				case Circle_Command:
-					if c.radius <= 0 do break
-					rl.DrawCircleV(c.pos, c.radius, rl.Color(c.color))
-				case Ring_Command:
-					if c.radius <= 0 || c.thickness <= 0 do break
-					rl.DrawRing(
-						c.pos,
-						c.radius - c.thickness,
-						c.radius,
-						0,
-						360,
-						24,
-						rl.Color(c.color),
-					)
-				case Rectangle_Command:
-					draw_rounded_rectangle(c.pos, {}, c.size, c.corner, c.color)
-				case Rectangle_Ring_Command:
-					draw_rounded_rectangle_ring(c.pos, {}, c.size, c.corner, c.thickness, c.color)
-				case Sprite_Command:
-					rl.DrawTexturePro(
-						noise_texture,
-						rl.Rectangle{c.tex_pos.x, c.tex_pos.y, c.tex_size.x, c.tex_size.y},
-						rl.Rectangle{c.pos.x, c.pos.y, c.size.x, c.size.y},
-						{},
-						0,
-						rl.Color(c.color),
-					)
-				case Horizontal_Gradient_Command:
-					draw_rectangle_gradient_vertical(
-						c.pos,
-						{},
-						c.size,
-						c.top_color,
-						c.bottom_color,
-					)
-				case Atlas_Command:
-					rl.BeginShaderMode(text_shader)
-					draw_atlas_sprite_v(c.pos, c.align, atlas, c.font_size, c.key, c.color)
-					rl.EndShaderMode()
-				case Clear_Command:
-					clear_background(c.color)
+				win.draw_simple_texture(
+					renderer,
+					c.pos,
+					c.size,
+					g_grain_texture,
+					uv_begin,
+					uv_end,
+					rgba_from_Color(c.color),
+				)
+			}
+		case Horizontal_Gradient_Command:
+			{
+				win.draw_simple_gradient(renderer, c.pos, c.size, rgba_from_Color(c.top_color), rgba_from_Color(c.bottom_color))
+			}
+		case Atlas_Command:
+			{
+				font_map: Font_Map
+				switch c.font_size {
+				case .Regular:
+					font_map = g_atlas.font_36
+				case .Header:
+					font_map = g_atlas.font_16
+				case .Secondary:
+					font_map = g_atlas.font_12
 				}
+
+				rect, found := get_atlas_sprite(g_atlas, c.font_size, c.key)
+				if !found do break
+
+				texture_size := Vec2{f32(g_atlas_texture.width), f32(g_atlas_texture.height)}
+				uv_begin := Vec2{f32(rect.x), f32(rect.y)} / texture_size
+				uv_end := Vec2{f32(rect.w + rect.x), f32(rect.h + rect.y)} / texture_size
+
+				win.draw_simple_texture(
+					renderer,
+					c.pos,
+					{f32(rect.w), f32(rect.h)},
+					&g_atlas_texture,
+					uv_begin,
+					uv_end,
+					rgba_from_Color(c.color),
+					g_atlas_shader,
+				)
+			}
+		case Clear_Command:
+			{
+				clear_color := [4]f32 {
+					f32(c.color.r) / 255,
+					f32(c.color.g) / 255,
+					f32(c.color.b) / 255,
+					f32(c.color.a) / 255,
+				}
+
+				clear_color = {}
+
+				renderer.ctx->ClearRenderTargetView(renderer.rtv, &clear_color)
 			}
 		}
-
-		rl.EndDrawing()
-
-		tick += 1
-
-		free_all(context.temp_allocator)
-	}
-}
-
-draw_outline_rect :: proc(x, y, width, height: i32, color: Color) {
-	rl.DrawRectangle(x, y, width, 1, rl.Color(color)) //              Top
-	rl.DrawRectangle(x, y + height - 1, width, 1, rl.Color(color)) // Bottom
-	rl.DrawRectangle(x, y + 1, 1, height - 2, rl.Color(color)) //     Left
-	rl.DrawRectangle(x + width - 1, y + 1, 1, height - 2, rl.Color(color)) //     Right
-}
-
-draw_atlas_sprite :: proc(
-	pos: Vec2,
-	atlas: Atlas,
-	font_size: Font_Size,
-	key: Sprite_Key,
-	color: Color,
-) -> (
-	ok: bool,
-) {
-	font_map: Font_Map
-	switch font_size {
-	case .Regular:
-		font_map = atlas.font_36
-	case .Header:
-		font_map = atlas.font_16
-	case .Secondary:
-		font_map = atlas.font_12
 	}
 
-	rect, found := get_atlas_sprite(atlas, font_size, key)
-	if !found do return false
-
-	rl.DrawTexturePro(
-		atlas.texture,
-		rl.Rectangle{f32(rect.x), f32(rect.y), f32(rect.w), f32(rect.h)},
-		rl.Rectangle{pos.x, pos.y, f32(rect.w), f32(rect.h)},
-		{0, 0},
-		0,
-		rl.Color(color),
-	)
-	return true
-}
-
-draw_atlas_sprite_v :: proc(
-	pos, alignement: Vec2,
-	atlas: Atlas,
-	font_size: Font_Size,
-	key: Sprite_Key,
-	color: Color,
-) -> (
-	ok: bool,
-) {
-	font_map: Font_Map
-	switch font_size {
-	case .Regular:
-		font_map = atlas.font_36
-	case .Header:
-		font_map = atlas.font_16
-	case .Secondary:
-		font_map = atlas.font_12
-	}
-
-	rect, found := get_atlas_sprite(atlas, font_size, key)
-	if !found do return false
-
-	offset := Vec2{lerp_f32(0, f32(rect.w), alignement.x), lerp_f32(0, f32(rect.h), alignement.y)}
-
-	rl.DrawTexturePro(
-		atlas.texture,
-		rl.Rectangle{f32(rect.x), f32(rect.y), f32(rect.w), f32(rect.h)},
-		rl.Rectangle{pos.x - offset.x, pos.y - offset.y, f32(rect.w), f32(rect.h)},
-		{0, 0},
-		0,
-		rl.Color(color),
-	)
-	return true
-}
-
-draw_clock :: proc(
-	pos, alignement: Vec2,
-	atlas: Atlas,
-	font_size: Font_Size,
-	formated_timer: Formated_Timer,
-	color: Color,
-) {
-	font := get_font_from_size(atlas, font_size)
-
-	clock_size, number_rect, colon_rect := measure_clock_size(atlas, font_size)
-
-	offset := Vec2 {
-		lerp_f32(0, clock_size.x, alignement.x),
-		lerp_f32(0, clock_size.y, alignement.y),
-	}
-	pen := pos - offset
-
-	if formated_timer.is_negative {
-		minus_rect := font[.Minus]
-		offset := Vec2{f32(font[.Minus].w), 0}
-		draw_atlas_sprite(pen.x - offset, atlas, font_size, .Minus, color)
-	}
-
-	draw_atlas_sprite(pen, atlas, font_size, formated_timer.h1, color)
-	pen.x += f32(number_rect.w)
-	draw_atlas_sprite(pen, atlas, font_size, formated_timer.h0, color)
-	pen.x += f32(number_rect.w)
-
-	draw_atlas_sprite(pen, atlas, font_size, .Colon, color)
-	pen.x += f32(colon_rect.w)
-
-	draw_atlas_sprite(pen, atlas, font_size, formated_timer.m1, color)
-	pen.x += f32(number_rect.w)
-	draw_atlas_sprite(pen, atlas, font_size, formated_timer.m0, color)
-	pen.x += f32(number_rect.w)
-
-	draw_atlas_sprite(pen, atlas, font_size, .Colon, color)
-	pen.x += f32(colon_rect.w)
-
-	draw_atlas_sprite(pen, atlas, font_size, formated_timer.s1, color)
-	pen.x += f32(number_rect.w)
-	draw_atlas_sprite(pen, atlas, font_size, formated_timer.s0, color)
-	pen.x += f32(number_rect.w)
-
-}
-
-rectangle_from_texture_rect :: proc(rect: Texture_Rect) -> rl.Rectangle {
-	return {x = f32(rect.x), y = f32(rect.y), width = f32(rect.w), height = f32(rect.h)}
-}
-
-
-clear_background :: proc(color: Color) {
-	rl.ClearBackground(rl.Color(COL_BACKGROUND))
-}
-
-draw_rounded_rectangle :: proc(pos, alignement, size: Vec2, corner_radius: f32, color: Color) {
-	if size.x == 0 || size.y == 0 do return
-
-	pos := pos - (size * alignement)
-	rect := rl.Rectangle {
-		x      = pos.x,
-		y      = pos.y,
-		width  = size.x,
-		height = size.y,
-	}
-	roundness := min(1, 2 * max(corner_radius / size.x, corner_radius / size.y))
-	rl.DrawRectangleRounded(rect, roundness, 24, rl.Color(color))
-}
-
-draw_rounded_rectangle_ring :: proc(
-	pos, alignement, size: Vec2,
-	corner_radius: f32,
-	thickness: f32,
-	color: Color,
-) {
-	if size.x == 0 || size.y == 0 do return
-
-	pos := pos - (size * alignement)
-	rect := rl.Rectangle {
-		x      = pos.x + thickness,
-		y      = pos.y + thickness,
-		width  = size.x - thickness * 2,
-		height = size.y - thickness * 2,
-	}
-	roundness := min(1, 2 * max(corner_radius / size.x, corner_radius / size.y))
-	rl.DrawRectangleRoundedLinesEx(rect, roundness, 24, thickness, rl.Color(color))
-}
-
-draw_rectangle_gradient_vertical :: proc(pos, alignement, size: Vec2, top, bottom: Color) {
-	pos := pos - (size * alignement)
-
-	rl.DrawRectangleGradientV(
-		i32(pos.x),
-		i32(pos.y),
-		i32(size.x),
-		i32(size.y),
-		rl.Color(top),
-		rl.Color(bottom),
-	)
-}
-
-is_key_ressed_repeat :: proc(key: rl.KeyboardKey) -> bool {
-	return rl.IsKeyPressed(key) || rl.IsKeyPressedRepeat(key)
+	renderer.swap_chain->Present(0, {})
 }
