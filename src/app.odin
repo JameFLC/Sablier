@@ -1,9 +1,9 @@
 package main
 
-import "core:time"
 import "core:math"
-import "tween"
+import "core:time"
 import "platform"
+import "tween"
 ////////////////////////////////////////////////////////////////////////////////
 //// Types
 
@@ -124,10 +124,6 @@ Atlas_Command :: struct {
 	color:      Color,
 }
 
-Clear_Command :: struct {
-	color: Color,
-}
-
 Draw_Command :: union {
 	Circle_Command,
 	Ring_Command,
@@ -136,7 +132,6 @@ Draw_Command :: union {
 	Sprite_Command,
 	Horizontal_Gradient_Command,
 	Atlas_Command,
-	Clear_Command,
 }
 
 //// State
@@ -184,7 +179,6 @@ App_State :: struct {
 	// Rendering
 	draw_commands:               [dynamic; 50]Draw_Command,
 	window_size:                 Vec2,
-	atlas_data:                  Atlas_MetaData,
 }
 
 ////////////////////////////////////////////////////////////////////////////////
@@ -279,12 +273,11 @@ append_draw_command :: proc(state: ^App_State, command: Draw_Command) {
 draw_command_clock_selection :: proc(
 	state: ^App_State,
 	pos: Vec2,
-	atlas: Atlas_MetaData,
 	font_size: Font_Size,
 	focused: Focus_ID,
 	alpha: f32,
 ) {
-	_, number_rect, colon_rect := measure_clock_size(atlas, font_size)
+	_, number_rect, colon_rect := measure_clock_size(font_size)
 
 	num_offset := f32(number_rect.w)
 	colon_offset := f32(colon_rect.w)
@@ -324,16 +317,13 @@ draw_command_clock_selection :: proc(
 }
 
 measure_clock_size :: proc(
-	atlas_data: Atlas_MetaData,
 	font_size: Font_Size,
 ) -> (
 	clock_size: Vec2,
 	individual_number_rect, individual_colon_rect: Texture_Rect,
 ) {
-	font := get_font_from_size(atlas_data, font_size)
-
-	individual_number_rect = font[.Zero]
-	individual_colon_rect = font[.Colon]
+	individual_number_rect = atlas_sprite(font_size, .Zero)
+	individual_colon_rect = atlas_sprite(font_size, .Colon)
 	clock_size = Vec2 {
 		f32(individual_number_rect.w) * 6 + f32(individual_colon_rect.w) * 2,
 		f32(individual_number_rect.h),
@@ -344,21 +334,19 @@ measure_clock_size :: proc(
 draw_command_clock :: proc(
 	state: ^App_State,
 	pos: Vec2,
-	atlas: Atlas_MetaData,
 	font_size: Font_Size,
 	formated_timer: Formated_Timer,
 	color: Color,
 ) {
-	font := get_font_from_size(atlas, font_size)
 
-	clock_size, number_rect, colon_rect := measure_clock_size(atlas, font_size)
+	clock_size, number_rect, colon_rect := measure_clock_size(font_size)
 
 
 	pen := pos
 
 	if formated_timer.is_negative {
-		minus_rect := font[.Minus]
-		offset := Vec2{f32(font[.Minus].w), 0}
+		minus_rect := atlas_sprite(font_size, .Minus)
+		offset := Vec2{f32(atlas_sprite(font_size, .Minus).w), 0}
 		append_draw_command(state, Atlas_Command{pen - offset, {}, font_size, .Minus, color})
 	}
 
@@ -453,7 +441,7 @@ draw_chrome_button :: proc(
 //// General procedures
 
 // Create an app state with default values
-make_app :: proc(atlas: Atlas_MetaData) -> (state: App_State) {
+make_app :: proc() -> (state: App_State) {
 	app_set_focus(&state, .Edit_H1, true)
 
 	state.pause_progress_color_tween = tween.make()
@@ -467,13 +455,15 @@ make_app :: proc(atlas: Atlas_MetaData) -> (state: App_State) {
 	state.reset_button_alpha_tween = tween.make()
 
 	state.end_time_clock_alpha_tween = tween.make()
-
-	state.atlas_data = atlas
 	return
 }
 
 // Update the internal of the app state
-app_update :: proc(state: ^App_State, mouse: platform.Mouse_State, keyboard: platform.Keyboard_Commands) {
+app_update :: proc(
+	state: ^App_State,
+	mouse: platform.Mouse_State,
+	keyboard: platform.Keyboard_Commands,
+) {
 	// Reset the rendering
 	clear(&state.draw_commands)
 
@@ -629,10 +619,6 @@ app_update :: proc(state: ^App_State, mouse: platform.Mouse_State, keyboard: pla
 		)
 	}
 
-	//// Rendering
-	append_draw_command(state, Clear_Command{color = COL_BACKGROUND})
-	append_draw_command(state, Clear_Command{color = {255, 0, 0, 255}})
-
 	// Finished countdown background rendering
 	{
 		time_ms := time_to_ms(time.now())
@@ -700,7 +686,7 @@ app_update :: proc(state: ^App_State, mouse: platform.Mouse_State, keyboard: pla
 				},
 			)
 		}
-		timer_clock_size, _, _ := measure_clock_size(state.atlas_data, .Regular)
+		timer_clock_size, _, _ := measure_clock_size(.Regular)
 		// Progress bar
 		{
 			progress_bar_alpha := tween.value(state.progress_bar_alpha_tween)
@@ -750,7 +736,6 @@ app_update :: proc(state: ^App_State, mouse: platform.Mouse_State, keyboard: pla
 			draw_command_clock_selection(
 				state,
 				timer_center - timer_clock_size / 2,
-				state.atlas_data,
 				.Regular,
 				state.focused,
 				tween.value(state.edit_cursor_alpha_tween),
@@ -759,7 +744,6 @@ app_update :: proc(state: ^App_State, mouse: platform.Mouse_State, keyboard: pla
 			draw_command_clock(
 				state,
 				timer_center - timer_clock_size / 2,
-				state.atlas_data,
 				.Regular,
 				formated_from_duration(remaining),
 				COL_TEXT_PRIMARY,
@@ -767,11 +751,10 @@ app_update :: proc(state: ^App_State, mouse: platform.Mouse_State, keyboard: pla
 		}
 		// Top Clock - Duration
 		{
-			top_clock_size, _, _ := measure_clock_size(state.atlas_data, .Header)
+			top_clock_size, _, _ := measure_clock_size(.Header)
 			draw_command_clock(
 				state,
 				{(state.window_size.x - top_clock_size.x) / 2, 8},
-				state.atlas_data,
 				.Header,
 				formated_from_duration(state.duration),
 				COL_TEXT_PRIMARY,
@@ -779,11 +762,10 @@ app_update :: proc(state: ^App_State, mouse: platform.Mouse_State, keyboard: pla
 		}
 		// End time Clock
 		{
-			end_time_clock_size, _, _ := measure_clock_size(state.atlas_data, .Secondary)
+			end_time_clock_size, _, _ := measure_clock_size(.Secondary)
 			draw_command_clock(
 				state,
 				{(state.window_size.x - end_time_clock_size.x) / 2, 28},
-				state.atlas_data,
 				.Secondary,
 				formated_from_time(state.end_time),
 				multiply_alpha(COL_TEXT_SECONDARY, tween.value(state.end_time_clock_alpha_tween)),

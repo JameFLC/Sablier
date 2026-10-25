@@ -10,13 +10,23 @@ Vec2i :: [2]int
 Vec2 :: [2]f32
 
 Renderer :: struct {
-	device:       ^d3d.IDevice,
-	ctx:          ^d3d.IDeviceContext,
-	swap_chain:   ^dxgi.ISwapChain1,
-	rtv:          ^d3d.IRenderTargetView,
-	dcomp_device: ^dcomp.IDevice,
-	dcomp_target: ^dcomp.ITarget,
-	dcomp_visual: ^dcomp.IVisual,
+	device:        ^d3d.IDevice,
+	ctx:           ^d3d.IDeviceContext,
+	swap_chain:    ^dxgi.ISwapChain1,
+	render_target: Render_Target,
+	dcomp_device:  ^dcomp.IDevice,
+	dcomp_target:  ^dcomp.ITarget,
+	dcomp_visual:  ^dcomp.IVisual,
+	dcomp_rtv:     ^d3d.IRenderTargetView,
+	size:          Vec2i,
+}
+
+Render_Target :: struct {
+	msaa_tex:     ^d3d.ITexture2D,
+	msaa_rtv:     ^d3d.IRenderTargetView,
+	msaa_srv:     ^d3d.IShaderResourceView,
+	resolved_tex: ^d3d.ITexture2D,
+	resolved_srv: ^d3d.IShaderResourceView,
 	size:         Vec2i,
 }
 
@@ -32,6 +42,8 @@ make_renderer :: proc(window: ^Window, size: Vec2i) -> (renderer: ^Renderer, suc
 
 	if size.x < 1 do size.x = 2
 	if size.y < 1 do size.y = 2
+	if size.x % 2 != 0 do size.x += 1
+	if size.y % 2 != 0 do size.y += 1
 	renderer.size = size
 
 	if FAILED(
@@ -39,7 +51,7 @@ make_renderer :: proc(window: ^Window, size: Vec2i) -> (renderer: ^Renderer, suc
 			nil,
 			d3d.DRIVER_TYPE.HARDWARE,
 			nil,
-			{d3d.CREATE_DEVICE_FLAG.DEBUG},
+			{d3d.CREATE_DEVICE_FLAG.BGRA_SUPPORT, d3d.CREATE_DEVICE_FLAG.DEBUG},
 			nil,
 			0,
 			d3d.SDK_VERSION,
@@ -92,8 +104,8 @@ make_renderer :: proc(window: ^Window, size: Vec2i) -> (renderer: ^Renderer, suc
 	safe_release(dxgi_device)
 
 	if !ok do return
-
 	if !create_render_target_view(renderer) do return
+	renderer.render_target, ok = create_render_target(renderer.device, renderer.size)
 
 	return renderer, ok
 }
@@ -103,30 +115,33 @@ create_render_target_view :: proc(renderer: ^Renderer) -> (succeeded: bool) {
 	if FAILED(renderer.swap_chain->GetBuffer(0, d3d.ITexture2D_UUID, (^rawptr)(&back_buffer))) {
 		return false
 	}
-	result := renderer.device->CreateRenderTargetView(back_buffer, nil, &renderer.rtv)
+	result := renderer.device->CreateRenderTargetView(back_buffer, nil, &renderer.dcomp_rtv)
 	safe_release(back_buffer)
 	return SUCCEEDED(result)
 }
 
 release_render_target_view :: proc(renderer: ^Renderer) {
-	safe_release(renderer.rtv)
+	safe_release(renderer.dcomp_rtv)
 }
 
 resize_renderer :: proc(renderer: ^Renderer, size: Vec2i) -> (succeded: bool) {
+	size := size
 	if renderer == nil do return
 	if size.x == 0 || size.y == 0 do return
 	if renderer.size.x == size.x && renderer.size.y == size.y do return true
+	if size.x % 2 != 0 do size.x += 1
+	if size.y % 2 != 0 do size.y += 1
 
 	release_render_target_view(renderer)
 	if FAILED(renderer.swap_chain->ResizeBuffers(0, u32(size.x), u32(size.y), .UNKNOWN, {})) do return
 
 	renderer.size = size
 	create_render_target_view(renderer)
-
+	resize_render_target(renderer.device, &renderer.render_target, size)
 	return true
 }
 
-setup_render_to_viewport :: proc(renderer: ^Renderer) {
+recalculate_viewport :: proc(renderer: ^Renderer) {
 	viewport := d3d.VIEWPORT {
 		TopLeftX = 0,
 		TopLeftY = 0,
@@ -136,7 +151,6 @@ setup_render_to_viewport :: proc(renderer: ^Renderer) {
 		MaxDepth = 1.0,
 	}
 	renderer.ctx->RSSetViewports(1, &viewport)
-	renderer.ctx->OMSetRenderTargets(1, &renderer.rtv, nil)
 }
 
 place_renderer :: proc(window: ^Window) {
@@ -145,4 +159,92 @@ place_renderer :: proc(window: ^Window) {
 	// window.renderer.dcomp_visual->SetOffsetX((f32)(client_origin.x - window_rect.left))
 	// window.renderer.dcomp_visual->SetOffsetX((f32)(client_origin.y - window_rect.top))
 	window.renderer.dcomp_device->Commit()
+}
+
+create_render_target :: proc(
+	device: ^d3d.IDevice,
+	size: Vec2i,
+) -> (
+	render_target: Render_Target,
+	ok: bool,
+) {
+	render_target.size = size
+
+	description := d3d.TEXTURE2D_DESC {
+		Width = u32(size.x),
+		Height = u32(size.y),
+		MipLevels = 1,
+		ArraySize = 1,
+		Format = dxgi.FORMAT.B8G8R8A8_UNORM,
+		SampleDesc = {
+			Count = 8, // MSAA
+		},
+		Usage = d3d.USAGE.DEFAULT,
+		BindFlags = {.RENDER_TARGET, .SHADER_RESOURCE},
+	}
+
+	SUCCEEDED(device->CreateTexture2D(&description, nil, &render_target.msaa_tex)) or_return
+	SUCCEEDED(
+		device->CreateRenderTargetView(render_target.msaa_tex, nil, &render_target.msaa_rtv),
+	) or_return
+	SUCCEEDED(
+		device->CreateShaderResourceView(render_target.msaa_tex, nil, &render_target.msaa_srv),
+	) or_return
+
+	description.SampleDesc = {
+		Count = 1,
+	}
+	description.BindFlags = {.SHADER_RESOURCE}
+
+	SUCCEEDED(device->CreateTexture2D(&description, nil, &render_target.resolved_tex)) or_return
+	SUCCEEDED(
+		device->CreateShaderResourceView(render_target.resolved_tex, nil, &render_target.msaa_srv),
+	) or_return
+	ok = true
+	return
+}
+
+release_render_target :: proc(render_target: ^Render_Target) {
+	safe_release(render_target.msaa_rtv)
+	safe_release(render_target.msaa_tex)
+	safe_release(render_target.msaa_srv)
+	safe_release(render_target.resolved_tex)
+	safe_release(render_target.resolved_srv)
+	render_target.size = {}
+}
+
+resize_render_target :: proc(
+	device: ^d3d.IDevice,
+	render_target: ^Render_Target,
+	size: Vec2i,
+) -> (
+	ok: bool,
+) {
+	release_render_target(render_target)
+	render_target^, ok = create_render_target(device, size)
+	return
+}
+
+unbind_shader_resources :: proc(ctx: ^d3d.IDeviceContext) {
+	null_srv: [d3d.COMMONSHADER_INPUT_RESOURCE_SLOT_COUNT]^d3d.IShaderResourceView
+	ctx->VSSetShaderResources(0, d3d.COMMONSHADER_INPUT_RESOURCE_SLOT_COUNT, &null_srv[0])
+	ctx->PSSetShaderResources(0, d3d.COMMONSHADER_INPUT_RESOURCE_SLOT_COUNT, &null_srv[0])
+}
+
+activate_render_target_view :: proc(ctx: ^d3d.IDeviceContext, rtv: ^d3d.IRenderTargetView) {
+	unbind_shader_resources(ctx)
+	// ctx->OMSetRenderTargets(1, &rtv, nil)
+	// ctx->ClearRenderTargetView(rtv, &{})
+}
+
+resolve_render_target :: proc(ctx: ^d3d.IDeviceContext, render_target: ^Render_Target) {
+	desc : d3d.TEXTURE2D_DESC
+	render_target.msaa_tex->GetDesc(&desc)
+	ctx->ResolveSubresource(
+		render_target.resolved_tex,
+		0,
+		render_target.msaa_tex,
+		0,
+		desc.Format,
+	)
 }

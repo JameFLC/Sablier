@@ -4,15 +4,15 @@ import win "core:sys/windows"
 import d3d "vendor:directx/d3d11"
 import dxgi "vendor:directx/dxgi"
 
-RGBA :: struct {
+RGBA :: struct #packed {
 	r, g, b, a: f32,
 }
 
-draw_simple_rectangle :: proc(renderer: ^Renderer, pos, size: Vec2, color: RGBA) {
-	draw_simple_gradient(renderer, pos, size, color, color)
+draw_rectangle :: proc(renderer: ^Renderer, pos, size: Vec2, color: RGBA) {
+	draw_gradient(renderer, pos, size, color, color)
 }
 
-draw_simple_gradient :: proc(renderer: ^Renderer, pos, size: Vec2, top_color, bottom_color: RGBA) {
+draw_gradient :: proc(renderer: ^Renderer, pos, size: Vec2, top_color, bottom_color: RGBA) {
 	Pipeline :: struct {
 		vertex_shader: ^d3d.IVertexShader,
 		pixel_shader:  ^d3d.IPixelShader,
@@ -134,11 +134,11 @@ draw_simple_gradient :: proc(renderer: ^Renderer, pos, size: Vec2, top_color, bo
 	renderer.ctx->VSSetShader(pipeline.vertex_shader, nil, 0)
 	renderer.ctx->PSSetShader(pipeline.pixel_shader, nil, 0)
 
-	setup_render_to_viewport(renderer)
+	recalculate_viewport(renderer)
 	renderer.ctx->Draw(VERTEX_COUNT, 0)
 }
 
-draw_simple_texture :: proc(
+draw_texture :: proc(
 	renderer: ^Renderer,
 	pos, size: Vec2,
 	texture: ^Texture_2D,
@@ -300,9 +300,22 @@ draw_simple_texture :: proc(
 	renderer.ctx->PSSetShader(pixel_shader, nil, 0)
 	renderer.ctx->PSSetShaderResources(0, 1, &texture.shader_resource_view)
 	renderer.ctx->PSSetSamplers(0, 1, &pipeline.sampler_state)
-	setup_render_to_viewport(renderer)
+	recalculate_viewport(renderer)
 	renderer.ctx->Draw(VERTEX_COUNT, 0)
 }
+
+Simple_Vertex :: struct #packed {
+	pos: Vec2,
+	color: RGBA,
+}
+
+Vertex_Payload :: struct($Vertex: typeid) {
+	vertices: [dynamic; 200]Vertex,
+	indices: [dynamic; 200]u32
+}
+
+Simple_Vertex_Payload :: Vertex_Payload(Simple_Vertex)
+
 
 pixels_to_uv :: proc(image_with, image_height: int, pos, size: Vec2) -> (uv_begin, uv_end: Vec2) {
 	if image_with != 0 {

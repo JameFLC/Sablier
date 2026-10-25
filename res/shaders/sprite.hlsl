@@ -27,12 +27,17 @@ pixel_input vs_main(vertex_input input)
 
 // Regular sprite rendering
 float4 ps_main(pixel_input input) : SV_TARGET {
-    float4 la_texture = float4(sprite.Sample(texture_sampler, input.uv).rgb, 1);
-    return float4(sprite.Sample(texture_sampler, input.uv).rgb, 1) * input.color;
+    return sprite.Sample(texture_sampler, input.uv) * input.color;
 }
 
-// Takes the r channel of the texture as an alpha maks
+// Takes the r channel of the texture as an alpha mask
 float4 ps_mask_to_alpha_main(pixel_input input) : SV_TARGET {
     float mask = sprite.Sample(texture_sampler, input.uv).r;
     return float4(input.color.rgb, mask);
+}
+
+// Does premultiplicated alpha
+float4 ps_premult_main(pixel_input input) : SV_TARGET {
+    float4 color = sprite.Sample(texture_sampler, input.uv);
+    return (color) * input.color;
 }

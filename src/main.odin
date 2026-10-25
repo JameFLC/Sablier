@@ -4,16 +4,17 @@ import "base:runtime"
 import "core:fmt"
 import "core:image"
 import "core:image/png"
+import "core:math"
 import "core:mem"
 import win32 "core:sys/windows"
 import "platform"
 import d3d "vendor:directx/d3d11"
 import "win"
 
-g_atlas: Atlas_MetaData
 g_atlas_texture: win.Texture_2D
 g_grain_texture: ^win.Texture_2D
 g_atlas_shader: ^d3d.IPixelShader
+g_premult_shader: ^d3d.IPixelShader
 
 
 main :: proc() {
@@ -33,8 +34,7 @@ main :: proc() {
 		}
 	}
 	fmt.println("Starting ------------------------------")
-	g_atlas = atlas_metadata()
-	state := make_app(g_atlas)
+	state := make_app()
 	state.window_size = {300, 200}
 
 	instance := win32.HINSTANCE(win32.GetModuleHandleW(nil))
@@ -82,9 +82,18 @@ main :: proc() {
 		)
 		defer image.destroy(grain_image)
 		assert(grain_error == nil, "Failed to load grain.png")
-		grain_texture, g_t_ok :=win.upload_image_to_gpu(window.renderer, grain_image)
+		grain_texture, g_t_ok := win.upload_image_to_gpu(window.renderer, grain_image)
 		assert(g_t_ok)
 		g_grain_texture = &grain_texture
+	}
+
+	{
+		shader_loaded: win32.HRESULT
+		g_premult_shader, shader_loaded = win.compile_pixel_shader(
+			window.renderer.device,
+			#load("../res/shaders/sprite.hlsl"),
+			"ps_premult_main",
+		)
 	}
 
 	shouldQuit := false
@@ -215,10 +224,16 @@ update :: proc(
 
 	app_update(state, mouse, keyboard)
 
-	rgba_from_Color :: proc(color: Color) -> win.RGBA {
+	rgba_from_color :: proc(color: Color) -> win.RGBA {
 		return {f32(color.r) / 255, f32(color.g) / 255, f32(color.b) / 255, f32(color.a) / 255}
 	}
 
+	renderer.ctx->ClearRenderTargetView(renderer.dcomp_rtv, &{})
+	renderer.ctx->ClearRenderTargetView(renderer.render_target.msaa_rtv, &{})
+	// win.activate_render_target_view(renderer.ctx, renderer.render_target.msaa_rtv)
+
+	renderer.ctx->OMSetRenderTargets(1, &renderer.render_target.msaa_rtv, nil)
+	renderer.ctx->ClearRenderTargetView(renderer.render_target.msaa_rtv, &{})
 
 	for draw_command in state.draw_commands {
 		switch c in draw_command {
@@ -226,22 +241,22 @@ update :: proc(
 			if c.radius <= 0 do break
 			// rl.DrawCircleV(c.pos, c.radius, rl.Color(c.color))
 			offset := c.radius
-			win.draw_simple_rectangle(renderer, c.pos, c.radius, rgba_from_Color({255, 0, 0, 100}))
+			win.draw_rectangle(renderer, c.pos, c.radius, rgba_from_color({255, 0, 0, 100}))
 		case Ring_Command:
 			if c.radius <= 0 || c.thickness <= 0 do break
 			// rl.DrawRing(c.pos, c.radius - c.thickness, c.radius, 0, 360, 24, rl.Color(c.color))
 			// win.draw_simple_rectangle()
 			offset := c.radius
-			win.draw_simple_rectangle(renderer, c.pos, c.radius, rgba_from_Color({0, 0, 255, 100}))
+			win.draw_rectangle(renderer, c.pos, c.radius, rgba_from_color({0, 0, 255, 100}))
 		case Rectangle_Command:
 			{
 				// draw_rounded_rectangle(c.pos, {}, c.size, c.corner, c.color)
-				win.draw_simple_rectangle(renderer, c.pos, c.size, rgba_from_Color(c.color))
+				win.draw_rectangle(renderer, c.pos, c.size, rgba_from_color(c.color))
 			}
 		case Rectangle_Ring_Command:
 			{
 				// draw_rounded_rectangle_ring(c.pos, {}, c.size, c.corner, c.thickness, c.color)
-				win.draw_simple_rectangle(renderer, c.pos, c.size, rgba_from_Color(c.color))
+				win.draw_rectangle(renderer, c.pos, c.size, rgba_from_color(c.color))
 			}
 		case Sprite_Command:
 			{
@@ -249,65 +264,78 @@ update :: proc(
 				uv_begin := c.tex_pos / texture_size
 				uv_end := (c.tex_pos + c.tex_size) / texture_size
 
-				win.draw_simple_texture(
+				win.draw_texture(
 					renderer,
 					c.pos,
 					c.size,
 					g_grain_texture,
 					uv_begin,
 					uv_end,
-					rgba_from_Color(c.color),
+					rgba_from_color(c.color),
 				)
 			}
 		case Horizontal_Gradient_Command:
 			{
-				win.draw_simple_gradient(renderer, c.pos, c.size, rgba_from_Color(c.top_color), rgba_from_Color(c.bottom_color))
+				win.draw_gradient(
+					renderer,
+					c.pos,
+					c.size,
+					rgba_from_color(c.top_color),
+					rgba_from_color(c.bottom_color),
+				)
 			}
 		case Atlas_Command:
 			{
-				font_map: Font_Map
-				switch c.font_size {
-				case .Regular:
-					font_map = g_atlas.font_36
-				case .Header:
-					font_map = g_atlas.font_16
-				case .Secondary:
-					font_map = g_atlas.font_12
-				}
-
-				rect, found := get_atlas_sprite(g_atlas, c.font_size, c.key)
-				if !found do break
+				rect := atlas_sprite(c.font_size, c.key)
 
 				texture_size := Vec2{f32(g_atlas_texture.width), f32(g_atlas_texture.height)}
 				uv_begin := Vec2{f32(rect.x), f32(rect.y)} / texture_size
 				uv_end := Vec2{f32(rect.w + rect.x), f32(rect.h + rect.y)} / texture_size
 
-				win.draw_simple_texture(
+				win.draw_texture(
 					renderer,
 					c.pos,
 					{f32(rect.w), f32(rect.h)},
 					&g_atlas_texture,
 					uv_begin,
 					uv_end,
-					rgba_from_Color(c.color),
+					rgba_from_color(c.color),
 					g_atlas_shader,
 				)
 			}
-		case Clear_Command:
-			{
-				clear_color := [4]f32 {
-					f32(c.color.r) / 255,
-					f32(c.color.g) / 255,
-					f32(c.color.b) / 255,
-					f32(c.color.a) / 255,
-				}
-
-				clear_color = {}
-
-				renderer.ctx->ClearRenderTargetView(renderer.rtv, &clear_color)
-			}
 		}
 	}
+
+	// win.activate_render_target_view(renderer.ctx, renderer.dcomp_rtv)
+	// renderer.ctx->OMSetRenderTargets(1, &renderer.dcomp_rtv, nil)
+	// renderer.ctx->ClearRenderTargetView(renderer.dcomp_rtv, &{})
+	renderer.ctx->OMSetRenderTargets(1, &renderer.dcomp_rtv, nil)
+	renderer.ctx->ClearRenderTargetView(renderer.dcomp_rtv, &{})
+
+	win.resolve_render_target(renderer.ctx, &renderer.render_target)
+
+	composite_texture := win.Texture_2D {
+		texture = renderer.render_target.msaa_tex,
+		shader_resource_view = renderer.render_target.msaa_srv,
+		width = renderer.render_target.size.x,
+		height = renderer.render_target.size.y,
+	}
+
+	win.draw_texture(
+		renderer,
+		0,
+		Vec2(renderer.render_target.size),
+		&composite_texture,
+		0,
+		1,
+		{1, 1, 1, 1},
+		g_premult_shader
+	)
+
+	base_size := renderer.size
+	
+	msaa_tex_desk : d3d.TEXTURE2D_DESC
+	renderer.render_target.msaa_tex->GetDesc(&msaa_tex_desk)
 
 	renderer.swap_chain->Present(0, {})
 }
