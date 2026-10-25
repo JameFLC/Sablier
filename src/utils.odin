@@ -12,9 +12,9 @@ time_to_ms :: proc(t: time.Time) -> i64 {
     return t._nsec / 1_000_000
 }
 
-lerp_f32 :: proc "contextless" (a, b: f32, t: $E) -> (x: f32) {return a * (1 - t) + b * t}
+lerp_f32 :: proc (a, b: f32, t: $E) -> (x: f32) {return a * (1 - t) + b * t}
 
-lerp_color :: proc "contextless" (a, b: Color, t: $E) -> (x: Color) {
+lerp_color :: proc (a, b: Color, t: $E) -> (x: Color) {
 	x.r = cast(u8)(f32(a.r) * (1 - t) + f32(b.r) * t)
 	x.g = cast(u8)(f32(a.g) * (1 - t) + f32(b.g) * t)
 	x.b = cast(u8)(f32(a.b) * (1 - t) + f32(b.b) * t)

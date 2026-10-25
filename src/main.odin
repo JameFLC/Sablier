@@ -7,7 +7,6 @@ import "core:image/png"
 import "core:math"
 import "core:mem"
 import win32 "core:sys/windows"
-import "platform"
 import d3d "vendor:directx/d3d11"
 import "win"
 
@@ -109,56 +108,40 @@ main :: proc() {
 			win32.DispatchMessageW(&msg)
 		}
 
-		set_key :: proc(
-			keyboard: ^platform.Keyboard_Commands,
-			command: platform.Keyboard_Command,
-			is_down: bool,
-		) {
-			key := &keyboard[command]
+		win.set_key(&window.keyboard[.Shift], win.is_key_down(win32.VK_SHIFT))
+		win.set_key(&window.keyboard[.Ctrl], win.is_key_down(win32.VK_CONTROL))
+		win.set_key(&window.keyboard[.Tab], win.is_key_down(win32.VK_TAB))
+		win.set_key(&window.keyboard[.Left], win.is_key_down(win32.VK_LEFT))
+		win.set_key(&window.keyboard[.Right], win.is_key_down(win32.VK_RIGHT))
+		win.set_key(&window.keyboard[.Enter], win.is_key_down(win32.VK_RETURN))
+		win.set_key(&window.keyboard[.Space], win.is_key_down(win32.VK_SPACE))
+		win.set_key(&window.keyboard[.R], win.is_key_down(win32.VK_R))
 
-			if is_down {
-				was_down := .Down in key
-				if was_down do key^ -= {.Click}
-				else do key^ += {.Click}
-				key^ += {.Down}
-			} else {
-				key^ = {}
-			}
-		}
-
-		set_key(&window.keyboard, .Shift, win.is_key_down(win32.VK_SHIFT))
-		set_key(&window.keyboard, .Ctrl, win.is_key_down(win32.VK_CONTROL))
-		set_key(&window.keyboard, .Tab, win.is_key_down(win32.VK_TAB))
-		set_key(&window.keyboard, .Left, win.is_key_down(win32.VK_LEFT))
-		set_key(&window.keyboard, .Right, win.is_key_down(win32.VK_RIGHT))
-		set_key(&window.keyboard, .Enter, win.is_key_down(win32.VK_RETURN))
-		set_key(&window.keyboard, .Space, win.is_key_down(win32.VK_SPACE))
-		set_key(&window.keyboard, .R, win.is_key_down(win32.VK_R))
-		////////////////////////////////////////////
 		is_zero_down := win.is_key_down(win32.VK_0) || win.is_key_down(win32.VK_NUMPAD0)
-		set_key(&window.keyboard, .Zero, is_zero_down)
+		win.set_key(&window.keyboard[.Zero], is_zero_down)
 		is_one_down := win.is_key_down(win32.VK_1) || win.is_key_down(win32.VK_NUMPAD1)
-		set_key(&window.keyboard, .One, is_one_down)
+		win.set_key(&window.keyboard[.One], is_one_down)
 		is_two_down := win.is_key_down(win32.VK_2) || win.is_key_down(win32.VK_NUMPAD2)
-		set_key(&window.keyboard, .Two, is_two_down)
+		win.set_key(&window.keyboard[.Two], is_two_down)
 		is_three_down := win.is_key_down(win32.VK_3) || win.is_key_down(win32.VK_NUMPAD3)
-		set_key(&window.keyboard, .Three, is_three_down)
+		win.set_key(&window.keyboard[.Three], is_three_down)
 		is_four_down := win.is_key_down(win32.VK_4) || win.is_key_down(win32.VK_NUMPAD4)
-		set_key(&window.keyboard, .Four, is_four_down)
+		win.set_key(&window.keyboard[.Four], is_four_down)
 		is_five_down := win.is_key_down(win32.VK_5) || win.is_key_down(win32.VK_NUMPAD5)
-		set_key(&window.keyboard, .Five, is_five_down)
+		win.set_key(&window.keyboard[.Five], is_five_down)
 		is_six_down := win.is_key_down(win32.VK_6) || win.is_key_down(win32.VK_NUMPAD6)
-		set_key(&window.keyboard, .Six, is_six_down)
+		win.set_key(&window.keyboard[.Six], is_six_down)
 		is_seven_down := win.is_key_down(win32.VK_7) || win.is_key_down(win32.VK_NUMPAD7)
-		set_key(&window.keyboard, .Seven, is_seven_down)
+		win.set_key(&window.keyboard[.Seven], is_seven_down)
 		is_eight_down := win.is_key_down(win32.VK_8) || win.is_key_down(win32.VK_NUMPAD8)
-		set_key(&window.keyboard, .Eight, is_eight_down)
+		win.set_key(&window.keyboard[.Eight], is_eight_down)
 		is_nine_down := win.is_key_down(win32.VK_9) || win.is_key_down(win32.VK_NUMPAD9)
-		set_key(&window.keyboard, .Nine, is_nine_down)
+		win.set_key(&window.keyboard[.Nine], is_nine_down)
 
-		for state, type in window.keyboard {
-			if .Down in state do fmt.printfln("Key[%v]:%v", type, state)
-		}
+		window.mouse.pos = win.mouse_position(window^)
+		win.set_key(&window.mouse.button_left, win.is_key_down(win32.VK_LBUTTON))
+		win.set_key(&window.mouse.button_right, win.is_key_down(win32.VK_RBUTTON))
+
 		update(&state, window.renderer, window.mouse, window.keyboard)
 
 		window_end_frame(window)
@@ -169,14 +152,13 @@ main :: proc() {
 }
 
 window_end_frame :: proc(window: ^win.Window) {
-	window.mouse.button_left = {}
 }
 
 update :: proc(
 	state: ^App_State,
 	renderer: ^win.Renderer,
-	mouse: platform.Mouse_State,
-	keyboard: platform.Keyboard_Commands,
+	mouse: win.Mouse,
+	keyboard: win.Keyboard,
 ) {
 	////////////////////////////////////////////////////////////////////////////////
 	//// User inputs
@@ -197,11 +179,10 @@ update :: proc(
 	if .Click in keyboard[.Left] do app_set_focus(state, .Previous, true)
 	if mouse.button_left == {.Click} do app_set_focus(state, .Current, false)
 
-	number_key_from_keyboard :: proc(command: platform.Keyboard_Command) -> (Number_Key, bool) {
+	number_key_from_keyboard :: proc(command: win.Keyboard_Command) -> (Number_Key, bool) {
 		if command < .Zero || command > .Nine {
 			return nil, false
 		}
-
 		return Number_Key(command - .Zero), true
 	}
 
@@ -230,7 +211,6 @@ update :: proc(
 
 	renderer.ctx->ClearRenderTargetView(renderer.dcomp_rtv, &{})
 	renderer.ctx->ClearRenderTargetView(renderer.render_target.msaa_rtv, &{})
-	// win.activate_render_target_view(renderer.ctx, renderer.render_target.msaa_rtv)
 
 	renderer.ctx->OMSetRenderTargets(1, &renderer.render_target.msaa_rtv, nil)
 	renderer.ctx->ClearRenderTargetView(renderer.render_target.msaa_rtv, &{})
@@ -306,6 +286,8 @@ update :: proc(
 		}
 	}
 
+	debug_mouse(renderer, mouse)
+
 	// win.activate_render_target_view(renderer.ctx, renderer.dcomp_rtv)
 	// renderer.ctx->OMSetRenderTargets(1, &renderer.dcomp_rtv, nil)
 	// renderer.ctx->ClearRenderTargetView(renderer.dcomp_rtv, &{})
@@ -315,10 +297,10 @@ update :: proc(
 	win.resolve_render_target(renderer.ctx, &renderer.render_target)
 
 	composite_texture := win.Texture_2D {
-		texture = renderer.render_target.msaa_tex,
+		texture              = renderer.render_target.msaa_tex,
 		shader_resource_view = renderer.render_target.msaa_srv,
-		width = renderer.render_target.size.x,
-		height = renderer.render_target.size.y,
+		width                = renderer.render_target.size.x,
+		height               = renderer.render_target.size.y,
 	}
 
 	win.draw_texture(
@@ -329,13 +311,35 @@ update :: proc(
 		0,
 		1,
 		{1, 1, 1, 1},
-		g_premult_shader
+		g_premult_shader,
 	)
 
 	base_size := renderer.size
-	
-	msaa_tex_desk : d3d.TEXTURE2D_DESC
+
+	msaa_tex_desk: d3d.TEXTURE2D_DESC
 	renderer.render_target.msaa_tex->GetDesc(&msaa_tex_desk)
 
 	renderer.swap_chain->Present(0, {})
+}
+
+debug_mouse :: proc(renderer: ^win.Renderer, mouse: win.Mouse) {
+	SIZE :: Vec2{2, 6}
+	RIGHT_OFFSET :: Vec2{6, -2}
+	LEFT_OFFSET :: Vec2{-8, -2}
+
+	UP :: win.RGBA{1, 0, 0, 1}
+	DOWN :: win.RGBA{1, 1, 1, 1}
+
+	win.draw_rectangle(
+		renderer,
+		Vec2(mouse.pos) + LEFT_OFFSET,
+		SIZE,
+		DOWN if .Down in mouse.button_left else UP
+	)
+	win.draw_rectangle(
+		renderer,
+		Vec2(mouse.pos) + RIGHT_OFFSET,
+		SIZE,
+		DOWN if .Down in mouse.button_right else UP
+	)
 }

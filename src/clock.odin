@@ -50,7 +50,7 @@ number_from_key :: proc(key: Number_Key) -> int {
 	return -1
 }
 
-get_formated_number :: proc(number: int) -> (k1, k0: Number_Key) {
+format_number :: proc(number: int) -> (k1, k0: Number_Key) {
 	assert(0 <= number && number <= 99)
 	k1 = key_from_number(number % 10)
 	k0 = key_from_number(number / 10)
@@ -65,9 +65,9 @@ formated_from_duration :: proc(duration: time.Duration) -> (result: Formated_Tim
 	m := ((seconds_remaining - (h * 3600)) / 60)
 	s := (seconds_remaining - (h * 3600) - (m * 60))
 
-	result.h0, result.h1 = get_formated_number(int(h))
-	result.m0, result.m1 = get_formated_number(int(m))
-	result.s0, result.s1 = get_formated_number(int(s))
+	result.h0, result.h1 = format_number(int(h))
+	result.m0, result.m1 = format_number(int(m))
+	result.s0, result.s1 = format_number(int(s))
 	return
 }
 

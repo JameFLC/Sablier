@@ -6,9 +6,6 @@ import dxgi "vendor:directx/dxgi"
 
 import "dcomp"
 
-Vec2i :: [2]int
-Vec2 :: [2]f32
-
 Renderer :: struct {
 	device:        ^d3d.IDevice,
 	ctx:           ^d3d.IDeviceContext,

@@ -2,8 +2,8 @@ package main
 
 import "core:math"
 import "core:time"
-import "platform"
 import "tween"
+import "win"
 ////////////////////////////////////////////////////////////////////////////////
 //// Types
 
@@ -338,10 +338,7 @@ draw_command_clock :: proc(
 	formated_timer: Formated_Timer,
 	color: Color,
 ) {
-
 	clock_size, number_rect, colon_rect := measure_clock_size(font_size)
-
-
 	pen := pos
 
 	if formated_timer.is_negative {
@@ -378,10 +375,10 @@ circle_button_signal :: proc(
 	id: Focus_ID,
 	pos: Vec2,
 	radius: f32,
-	mouse: platform.Mouse_State,
-	keyboard: platform.Keyboard_Commands,
+	mouse: win.Mouse,
+	keyboard: win.Keyboard,
 ) -> Signal {
-	offset := mouse.pos - pos
+	offset := Vec2(mouse.pos) - pos
 	distance := math.sqrt(offset.x * offset.x + offset.y * offset.y)
 	if distance < radius {
 		if .Down in mouse.button_left {
@@ -410,13 +407,13 @@ draw_chrome_button :: proc(
 	pos: Vec2,
 	key: Sprite_Key,
 	highlight_color: Color,
-	mouse: platform.Mouse_State,
+	mouse: win.Mouse,
 ) {
 	size := Vec2{CHROME_BUTTON_WIDTH, CHROME_BUTTON_HEIGHT}
 
 	is_hovering :=
-		(pos.x < mouse.pos.x && mouse.pos.x <= pos.x + size.x) &&
-		(pos.y < mouse.pos.y && mouse.pos.y <= pos.y + size.y)
+		(pos.x < f32(mouse.pos.x) && f32(mouse.pos.x) <= pos.x + size.x) &&
+		(pos.y < f32(mouse.pos.y) && f32(mouse.pos.y) <= pos.y + size.y)
 
 	background := highlight_color if is_hovering else COL_TRANSPARENT
 
@@ -461,8 +458,8 @@ make_app :: proc() -> (state: App_State) {
 // Update the internal of the app state
 app_update :: proc(
 	state: ^App_State,
-	mouse: platform.Mouse_State,
-	keyboard: platform.Keyboard_Commands,
+	mouse: win.Mouse,
+	keyboard: win.Keyboard,
 ) {
 	// Reset the rendering
 	clear(&state.draw_commands)

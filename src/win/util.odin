@@ -1,5 +1,8 @@
 package win
 
+Vec2i :: [2]int
+Vec2 :: [2]f32
+
 import win32 "core:sys/windows"
 
 IUnknown        :: win32.IUnknown

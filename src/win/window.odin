@@ -1,6 +1,5 @@
 package win
 
-import "../platform"
 import "base:runtime"
 import "core:fmt"
 import "core:strings"
@@ -41,8 +40,8 @@ Window :: struct {
 	theme:    Theme,
 	backdrop: Backdrop,
 	renderer: ^Renderer,
-	mouse:    platform.Mouse_State,
-	keyboard: platform.Keyboard_Commands,
+	mouse:    Mouse,
+	keyboard: Keyboard,
 }
 
 ////////////////////////////////////////////////////////////////////////////////
@@ -68,7 +67,7 @@ window_make :: proc(
 	window.titlebar = titlebar
 	window.theme = theme
 	window.backdrop = backdrop
-	
+
 	hicon := win32.LoadIconW(instance, cstring16(win32.MAKEINTRESOURCEW(101)))
 
 	wc := win32.WNDCLASSEXW {
@@ -77,8 +76,8 @@ window_make :: proc(
 		hInstance     = instance,
 		hCursor       = win32.LoadCursorA(nil, win32.IDC_ARROW),
 		lpszClassName = win32.utf8_to_wstring(fmt.tprint(name, "_CLASS")),
-		hIcon = hicon,
-		hIconSm = hicon
+		hIcon         = hicon,
+		hIconSm       = hicon,
 	}
 	if win32.RegisterClassExW(&wc) == 0 do return
 
@@ -144,7 +143,7 @@ window_proc :: proc "stdcall" (
 			&corner_pref,
 			size_of(corner_pref),
 		)
-		win32.SetWindowTextW(hwnd, "Sablier");
+		win32.SetWindowTextW(hwnd, "Sablier")
 		apply_theme(window)
 		apply_backdrop(window)
 		recalculate_size(hwnd)
@@ -252,8 +251,6 @@ window_proc :: proc "stdcall" (
 
 			recalculate_size(hwnd)
 		}
-
-
 	case win32.WM_SETTINGCHANGE:
 		if window.theme == .System {
 			is_settings_name_equal :: proc(l_param: win32.LPARAM, compare: string) -> bool {
@@ -434,14 +431,25 @@ is_system_dark_mode :: proc "contextless" (hwnd: win32.HWND) -> bool {
 	return light == 0
 }
 
-is_key_down :: proc(key: i32) -> bool {
-	bits := transmute(u16)win32.GetKeyState(key)
-	is_down := bits & (1 << 15) != 0
-	return is_down
-}
 
-is_key_toggled :: proc(key: i32) -> bool {
-	bits := transmute(u16)win32.GetKeyState(key)
-	is_toggled := bits & (1) != 0
-	return is_toggled
+
+mouse_position :: proc(window: Window) -> Vec2i {
+	/*
+		POINT MousePos;
+		GetCursorPos(&MousePos);
+		ScreenToClient(Window, &MousePos);
+		NewInput->Mouse.X = MousePos.x;
+		NewInput->Mouse.Y = MousePos.y;
+		NewInput->Mouse.Z;
+		Win32ProcessKeyboardMessage(&NewInput->Mouse.ButtonLeft, GetKeyState(VK_LBUTTON) & (1 << 15));
+		Win32ProcessKeyboardMessage(&NewInput->Mouse.ButtonMiddle, GetKeyState(VK_MBUTTON) & (1 << 15));
+		Win32ProcessKeyboardMessage(&NewInput->Mouse.ButtonRight, GetKeyState(VK_RBUTTON) & (1 << 15));
+		Win32ProcessKeyboardMessage(&NewInput->Mouse.ButtonFront, GetKeyState(VK_XBUTTON2) & (1 << 15));
+		Win32ProcessKeyboardMessage(&NewInput->Mouse.ButtonBack, GetKeyState(VK_XBUTTON1) & (1 << 15));
+		*/
+	pos: win32.POINT
+	win32.GetCursorPos(&pos)
+	win32.ScreenToClient(window.hwnd, &pos)
+
+	return {int(pos.x), int(pos.y)}
 }
