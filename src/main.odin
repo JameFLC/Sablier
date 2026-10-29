@@ -294,25 +294,7 @@ update :: proc(
 	renderer.ctx->OMSetRenderTargets(1, &renderer.dcomp_rtv, nil)
 	renderer.ctx->ClearRenderTargetView(renderer.dcomp_rtv, &{})
 
-	win.resolve_render_target(renderer.ctx, &renderer.render_target)
-
-	composite_texture := win.Texture_2D {
-		texture              = renderer.render_target.msaa_tex,
-		shader_resource_view = renderer.render_target.msaa_srv,
-		width                = renderer.render_target.size.x,
-		height               = renderer.render_target.size.y,
-	}
-
-	win.draw_texture(
-		renderer,
-		0,
-		Vec2(renderer.render_target.size),
-		&composite_texture,
-		0,
-		1,
-		{1, 1, 1, 1},
-		g_premult_shader,
-	)
+	win.resolve_render_target(renderer, &renderer.render_target)
 
 	base_size := renderer.size
 

@@ -163,7 +163,7 @@ compile_vertex_shader_with_input_layout :: proc(
 ) {
 	byte_code: ^d3d.IBlob
 	shader, byte_code, result = compile_vertex_shader(device, source, entry_point)
-	defer safe_release(byte_code)
+	defer safe_release(&byte_code)
 	if FAILED(result) do return
 
 	result = device->CreateInputLayout(
@@ -187,7 +187,7 @@ compile_pixel_shader :: proc(
 ) {
 	blob: ^d3d.IBlob
 	blob, result = compile_shader_to_byte_code(source, entry_point, "ps_5_0")
-	defer safe_release(blob)
+	defer safe_release(&blob)
 	if FAILED(result) do return
 
 	result = device->CreatePixelShader(
