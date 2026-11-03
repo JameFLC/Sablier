@@ -123,7 +123,7 @@ window_proc :: proc "stdcall" (
 		window = cast(^Window)cs.lpCreateParams
 		window.hwnd = hwnd
 		window.backdrop = .Mica
-		window.theme = .System
+		window.theme = .Dark
 		win32.SetWindowLongPtrW(hwnd, win32.GWLP_USERDATA, cast(win32.LONG_PTR)uintptr(window))
 		return 1
 

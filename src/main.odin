@@ -288,12 +288,13 @@ update :: proc(
 
 	debug_mouse(renderer, mouse)
 
-	// win.activate_render_target_view(renderer.ctx, renderer.dcomp_rtv)
-	// renderer.ctx->OMSetRenderTargets(1, &renderer.dcomp_rtv, nil)
-	// renderer.ctx->ClearRenderTargetView(renderer.dcomp_rtv, &{})
+	win.draw_rounded_rect(renderer, {}, {})
+
+
 	renderer.ctx->OMSetRenderTargets(1, &renderer.dcomp_rtv, nil)
 	renderer.ctx->ClearRenderTargetView(renderer.dcomp_rtv, &{})
 
+	// Resolves the main render target to the ccomp rtv 
 	win.resolve_render_target(renderer, &renderer.render_target)
 
 	base_size := renderer.size
