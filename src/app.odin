@@ -945,7 +945,7 @@ app_update :: proc(
 			}
 		}
 		// Chrome buttons
-		{
+		if false {
 			draw_chrome_button(
 				state,
 				{state.window_size.x - CHROME_BUTTON_WIDTH, 0},

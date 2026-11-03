@@ -1,8 +1,6 @@
 package win
 
-import "core:math/linalg"
 import win "core:sys/windows"
-import "core:time"
 import d3d "vendor:directx/d3d11"
 import dxgi "vendor:directx/dxgi"
 
@@ -312,8 +310,8 @@ Simple_Vertex :: struct #packed {
 }
 
 Vertex_Payload :: struct($Vertex: typeid) {
-	vertices: [dynamic; 200]Vertex,
-	indices:  [dynamic; 200]u32,
+	vertices: [dynamic; 512]Vertex,
+	indices:  [dynamic; 2048]u32,
 }
 
 Simple_Vertex_Payload :: Vertex_Payload(Simple_Vertex)
@@ -322,9 +320,167 @@ size_of_vertex :: proc(b: Vertex_Payload($Vertex)) -> u32 {
 	return size_of(Vertex)
 }
 
-draw_rounded_rect :: proc(renderer: ^Renderer, pos, size: Vec2, color: RGBA = {1, 1, 1, 1}) {
+draw_rounded_rectangle :: proc(
+	renderer: ^Renderer,
+	pos, size: Vec2,
+	radius: f32,
+	color: RGBA = {1, 1, 1, 1},
+) {
 	payload: Simple_Vertex_Payload
+	to_clip_space :: proc(screen_size, pos: Vec2) -> Vec2 {
+		return {
+			math.remap(pos.x, 0, screen_size.x, -1, 1),
+			math.remap(pos.y, 0, screen_size.y, 1, -1),
+		}
+	}
 
+	screen := Vec2(renderer.size)
+
+	radius := max(0, min(radius, size.x / 2, size.y / 2))
+
+	if radius <= 0 {
+		append(&payload.vertices, Simple_Vertex{pos = to_clip_space(screen, pos), color = color})
+		append(
+			&payload.vertices,
+			Simple_Vertex{pos = to_clip_space(screen, pos + {size.x, 0}), color = color},
+		)
+		append(
+			&payload.vertices,
+			Simple_Vertex{pos = to_clip_space(screen, pos + size), color = color},
+		)
+		append(
+			&payload.vertices,
+			Simple_Vertex{pos = to_clip_space(screen, pos + {0, size.y}), color = color},
+		)
+
+		append(&payload.indices, 0)
+		append(&payload.indices, 1)
+		append(&payload.indices, 2)
+		append(&payload.indices, 2)
+		append(&payload.indices, 3)
+		append(&payload.indices, 0)
+	} else {
+		CORNER_COUNT :: 24
+
+		turn_offset :: proc(turn: f32) -> Vec2 {
+			return {-math.cos(turn * math.PI * 2), -math.sin(turn * math.PI * 2)}
+		}
+
+		tr_offset := Vec2{radius, radius}
+		for i in 0 ..< CORNER_COUNT {
+			turn := (f32(i) / (CORNER_COUNT - 1) / 4) + (0.0 / 4.0)
+			clip_pos := to_clip_space(screen, radius * turn_offset(turn) + pos + tr_offset)
+			append(&payload.vertices, Simple_Vertex{clip_pos, color})
+		}
+		tl_offset := Vec2{size.x - radius, radius}
+		for i in 0 ..< CORNER_COUNT {
+			turn := (f32(i) / (CORNER_COUNT - 1) / 4) + (1.0 / 4.0)
+			clip_pos := to_clip_space(screen, radius * turn_offset(turn) + pos + tl_offset)
+			append(&payload.vertices, Simple_Vertex{clip_pos, color})
+		}
+		bl_offset := size - radius
+		for i in 0 ..< CORNER_COUNT {
+			turn := (f32(i) / (CORNER_COUNT - 1) / 4) + (2.0 / 4.0)
+			clip_pos := to_clip_space(screen, radius * turn_offset(turn) + pos + bl_offset)
+			append(&payload.vertices, Simple_Vertex{clip_pos, color})
+		}
+		br_offset := Vec2{radius, size.y - radius}
+		for i in 0 ..< CORNER_COUNT {
+			turn := (f32(i) / (CORNER_COUNT - 1) / 4) + (3.0 / 4.0)
+			clip_pos := to_clip_space(screen, radius * turn_offset(turn) + pos + br_offset)
+			append(&payload.vertices, Simple_Vertex{clip_pos, color})
+		}
+
+		VERTEX_COUNT :: CORNER_COUNT * 4
+		for i in 0 ..< VERTEX_COUNT {
+			append(&payload.indices, 0)
+			append(&payload.indices, u32(i) % VERTEX_COUNT)
+			append(&payload.indices, u32(i + 1) % VERTEX_COUNT)
+		}
+	}
+	draw_simple_vertex_payload(renderer, payload)
+}
+
+draw_rounded_rectangle_ring :: proc(
+	renderer: ^Renderer,
+	pos, size: Vec2,
+	radius: f32,
+	thickness: f32,
+	color: RGBA = {1, 1, 1, 1},
+) {
+	payload: Simple_Vertex_Payload
+	to_clip_space :: proc(screen_size, pos: Vec2) -> Vec2 {
+		return {
+			math.remap(pos.x, 0, screen_size.x, -1, 1),
+			math.remap(pos.y, 0, screen_size.y, 1, -1),
+		}
+	}
+
+	screen := Vec2(renderer.size)
+
+	if radius <= 0 {
+		panic("Not implemented yet")
+	} else {
+		CORNER_COUNT :: 24
+
+		turn_offset :: proc(turn: f32) -> Vec2 {
+			return {-math.cos(turn * math.PI * 2), -math.sin(turn * math.PI * 2)}
+		}
+
+		tr_offset := Vec2{radius, radius}
+		for i in 0 ..< CORNER_COUNT {
+			turn := (f32(i) / (CORNER_COUNT - 1) / 4) + (0.0 / 4.0)
+			clip_pos_outer := to_clip_space(screen, radius * turn_offset(turn) + pos + tr_offset)
+			append(&payload.vertices, Simple_Vertex{clip_pos_outer, color})
+			
+			clip_pos_inner := to_clip_space(screen, (radius - thickness) * turn_offset(turn) + pos + tr_offset)
+			append(&payload.vertices, Simple_Vertex{clip_pos_inner, color})
+		}
+		tl_offset := Vec2{size.x - radius, radius}
+		for i in 0 ..< CORNER_COUNT {
+			turn := (f32(i) / (CORNER_COUNT - 1) / 4) + (1.0 / 4.0)
+			clip_pos_outer := to_clip_space(screen, radius * turn_offset(turn) + pos + tl_offset)
+			append(&payload.vertices, Simple_Vertex{clip_pos_outer, color})
+			
+			clip_pos_inner := to_clip_space(screen, (radius - thickness) * turn_offset(turn) + pos + tl_offset)
+			append(&payload.vertices, Simple_Vertex{clip_pos_inner, color})
+		}
+		bl_offset := size - radius
+		for i in 0 ..< CORNER_COUNT {
+			turn := (f32(i) / (CORNER_COUNT - 1) / 4) + (2.0 / 4.0)
+			clip_pos_outer := to_clip_space(screen, radius * turn_offset(turn) + pos + bl_offset)
+			append(&payload.vertices, Simple_Vertex{clip_pos_outer, color})
+			
+			clip_pos_inner := to_clip_space(screen, (radius - thickness) * turn_offset(turn) + pos + bl_offset)
+			append(&payload.vertices, Simple_Vertex{clip_pos_inner, color})
+		}
+		br_offset := Vec2{radius, size.y - radius}
+		for i in 0 ..< CORNER_COUNT {
+			turn := (f32(i) / (CORNER_COUNT - 1) / 4) + (3.0 / 4.0)
+			clip_pos_outer := to_clip_space(screen, radius * turn_offset(turn) + pos + br_offset)
+			append(&payload.vertices, Simple_Vertex{clip_pos_outer, color})
+			
+			clip_pos_inner := to_clip_space(screen, (radius - thickness) * turn_offset(turn) + pos + br_offset)
+			append(&payload.vertices, Simple_Vertex{clip_pos_inner, color})
+		}
+
+		VERTEX_COUNT :: CORNER_COUNT * 4 * 2
+		for i in 0 ..< VERTEX_COUNT {
+			append(&payload.indices, u32(i) % VERTEX_COUNT)
+			append(&payload.indices, u32(i + 1) % VERTEX_COUNT)
+			append(&payload.indices, u32(i + 2) % VERTEX_COUNT)
+			
+			append(&payload.indices, u32(i + 2) % VERTEX_COUNT)
+			append(&payload.indices, u32(i + 3) % VERTEX_COUNT)
+			append(&payload.indices, u32(i) % VERTEX_COUNT)
+		}
+	}
+	draw_simple_vertex_payload(renderer, payload)
+}
+
+
+draw_simple_vertex_payload :: proc(renderer: ^Renderer, payload: Simple_Vertex_Payload) {
+	payload := payload
 	Pipeline :: struct {
 		vertex_shader: ^d3d.IVertexShader,
 		pixel_shader:  ^d3d.IPixelShader,
@@ -420,54 +576,29 @@ draw_rounded_rect :: proc(renderer: ^Renderer, pos, size: Vec2, color: RGBA = {1
 		assert(win.SUCCEEDED(hr))
 	}
 
-
-	@(static) time: f32
-	time += 1.0 / 120.0
-
-	circle_to_square :: proc(v: [2]f32) -> [2]f32 {
-		scale := 1.0 / max(abs(v.x), abs(v.y))
-		return v * scale
+	to_clip_space :: proc(screen_size, pos: Vec2) -> Vec2 {
+		return {
+			math.remap(pos.x, 0, screen_size.x, -1, 1),
+			math.remap(pos.y, 0, screen_size.y, 1, -1),
+		}
 	}
 
-	VERTEX_COUNT :: 8 * 8
-	for i in 0 ..< VERTEX_COUNT {
-		append(
-			&payload.vertices,
-			Simple_Vertex {
-				pos = circle_to_square({
-					0.75 * math.cos(f32(i) / (VERTEX_COUNT) * 2 * math.PI),
-					0.75 * math.sin(f32(-i) / (VERTEX_COUNT) * 2 * math.PI),
-				}),
-				color = linalg.vector4_hsl_to_rgb(
-					linalg.fract((f32(i)) / VERTEX_COUNT - time),
-					1,
-					0.5,
-					0.2,
-				),
-			},
-		)
-		append(&payload.indices, u32(i))
-		append(&payload.indices, u32(i + 1) % VERTEX_COUNT)
-		append(&payload.indices, VERTEX_COUNT)
-
-	}
-	append(&payload.vertices, Simple_Vertex{pos = {}, color = {1, 1, 1, 0}})
-
+	screen := Vec2(renderer.size)
 
 	mapped: d3d.MAPPED_SUBRESOURCE
 	hr := renderer.ctx->Map(pipeline.vertex_buffer, 0, .WRITE_DISCARD, {}, &mapped)
 	{
 		assert(win.SUCCEEDED(hr))
-		src := (cast([^]u8)raw_data(payload.vertices[:]))[:size_of(payload.vertices)]
-		dst := (cast([^]u8)mapped.pData)[:size_of(payload.vertices)]
+		src := payload.vertices[:]
+		dst := (cast([^]Simple_Vertex)mapped.pData)[:len(payload.vertices)]
 		copy(dst, src)
 	}
 	renderer.ctx->Unmap(pipeline.vertex_buffer, 0)
 	hr = renderer.ctx->Map(pipeline.index_buffer, 0, .WRITE_DISCARD, {}, &mapped)
 	{
 		assert(win.SUCCEEDED(hr))
-		src := (cast([^]u8)raw_data(payload.indices[:]))[:size_of(payload.indices)]
-		dst := (cast([^]u8)mapped.pData)[:size_of(payload.indices)]
+		src := payload.indices[:]
+		dst := (cast([^]u32)mapped.pData)[:len(payload.indices)]
 		copy(dst, src)
 	}
 	renderer.ctx->Unmap(pipeline.index_buffer, 0)
@@ -487,7 +618,6 @@ draw_rounded_rect :: proc(renderer: ^Renderer, pos, size: Vec2, color: RGBA = {1
 	renderer.ctx->DrawIndexed(cast(u32)len(payload.indices), 0, 0)
 }
 
-
 pixels_to_uv :: proc(image_with, image_height: int, pos, size: Vec2) -> (uv_begin, uv_end: Vec2) {
 	if image_with != 0 {
 		uv_begin.x = pos.x / f32(image_with)
@@ -498,4 +628,8 @@ pixels_to_uv :: proc(image_with, image_height: int, pos, size: Vec2) -> (uv_begi
 		uv_end.y = (pos.y + size.y) / f32(image_with)
 	}
 	return
+}
+
+to_clip_space :: proc(screen_size, pos: Vec2) -> Vec2 {
+	return {math.remap(pos.x, 0, screen_size.x, -1, 1), math.remap(pos.y, 0, screen_size.y, 1, -1)}
 }

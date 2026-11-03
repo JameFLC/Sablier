@@ -7,23 +7,23 @@ import dxgi "vendor:directx/dxgi"
 import "dcomp"
 
 Renderer :: struct {
-	device:        ^d3d.IDevice,
-	ctx:           ^d3d.IDeviceContext,
-	swap_chain:    ^dxgi.ISwapChain1,
-	render_target: Render_Target,
-	dcomp_device:  ^dcomp.IDevice,
-	dcomp_target:  ^dcomp.ITarget,
-	dcomp_visual:  ^dcomp.IVisual,
-	dcomp_rtv:     ^d3d.IRenderTargetView,
-	dcomp_back_buffer:     ^d3d.ITexture2D,
-	size:          Vec2i,
+	device:            ^d3d.IDevice,
+	ctx:               ^d3d.IDeviceContext,
+	swap_chain:        ^dxgi.ISwapChain1,
+	render_target:     Render_Target,
+	dcomp_device:      ^dcomp.IDevice,
+	dcomp_target:      ^dcomp.ITarget,
+	dcomp_visual:      ^dcomp.IVisual,
+	dcomp_rtv:         ^d3d.IRenderTargetView,
+	dcomp_back_buffer: ^d3d.ITexture2D,
+	size:              Vec2i,
 }
 
 Render_Target :: struct {
-	msaa_tex:     ^d3d.ITexture2D,
-	msaa_rtv:     ^d3d.IRenderTargetView,
-	msaa_srv:     ^d3d.IShaderResourceView,
-	size:         Vec2i,
+	msaa_tex: ^d3d.ITexture2D,
+	msaa_rtv: ^d3d.IRenderTargetView,
+	msaa_srv: ^d3d.IShaderResourceView,
+	size:     Vec2i,
 }
 
 make_renderer :: proc(window: ^Window, size: Vec2i) -> (renderer: ^Renderer, succeeded: bool) {
@@ -103,15 +103,36 @@ make_renderer :: proc(window: ^Window, size: Vec2i) -> (renderer: ^Renderer, suc
 	if !create_render_target_view(renderer) do return
 	renderer.render_target, ok = create_render_target(renderer.device, renderer.size)
 
+	rasterizer_desc := d3d.RASTERIZER_DESC {
+		FillMode = .SOLID,
+		CullMode = .NONE,
+		FrontCounterClockwise = false,
+		DepthClipEnable = true,	
+	}
+	rasterizer_state : ^d3d.IRasterizerState
+	renderer.device->CreateRasterizerState(&rasterizer_desc, &rasterizer_state)
+	renderer.ctx->RSSetState(rasterizer_state)
+
+
 	return renderer, ok
 }
 
 create_render_target_view :: proc(renderer: ^Renderer) -> (succeeded: bool) {
 	safe_release(&renderer.dcomp_back_buffer)
-	if FAILED(renderer.swap_chain->GetBuffer(0, d3d.ITexture2D_UUID, (^rawptr)(&renderer.dcomp_back_buffer))) {
+	if FAILED(
+		renderer.swap_chain->GetBuffer(
+			0,
+			d3d.ITexture2D_UUID,
+			(^rawptr)(&renderer.dcomp_back_buffer),
+		),
+	) {
 		return false
 	}
-	result := renderer.device->CreateRenderTargetView(renderer.dcomp_back_buffer, nil, &renderer.dcomp_rtv)
+	result := renderer.device->CreateRenderTargetView(
+		renderer.dcomp_back_buffer,
+		nil,
+		&renderer.dcomp_rtv,
+	)
 	return SUCCEEDED(result)
 }
 
@@ -228,7 +249,7 @@ activate_render_target_view :: proc(ctx: ^d3d.IDeviceContext, rtv: ^d3d.IRenderT
 }
 
 resolve_render_target :: proc(renderer: ^Renderer, render_target: ^Render_Target) {
-	desc : d3d.TEXTURE2D_DESC
+	desc: d3d.TEXTURE2D_DESC
 	render_target.msaa_tex->GetDesc(&desc)
 	renderer.ctx->ResolveSubresource(
 		renderer.dcomp_back_buffer,

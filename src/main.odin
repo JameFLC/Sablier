@@ -219,77 +219,61 @@ update :: proc(
 		switch c in draw_command {
 		case Circle_Command:
 			if c.radius <= 0 do break
-			// rl.DrawCircleV(c.pos, c.radius, rl.Color(c.color))
 			offset := c.radius
-			win.draw_rectangle(renderer, c.pos, c.radius, rgba_from_color({255, 0, 0, 100}))
+			win.draw_rounded_rectangle(renderer, c.pos - (c.radius), c.radius * 2, c.radius, rgba_from_color(c.color))
 		case Ring_Command:
 			if c.radius <= 0 || c.thickness <= 0 do break
-			// rl.DrawRing(c.pos, c.radius - c.thickness, c.radius, 0, 360, 24, rl.Color(c.color))
-			// win.draw_simple_rectangle()
-			offset := c.radius
-			win.draw_rectangle(renderer, c.pos, c.radius, rgba_from_color({0, 0, 255, 100}))
+			win.draw_rounded_rectangle_ring(renderer, c.pos - (c.radius), c.radius * 2, c.radius , c.thickness, rgba_from_color(c.color))
 		case Rectangle_Command:
-			{
-				// draw_rounded_rectangle(c.pos, {}, c.size, c.corner, c.color)
-				win.draw_rectangle(renderer, c.pos, c.size, rgba_from_color(c.color))
-			}
+			win.draw_rounded_rectangle(renderer, c.pos, c.size, c.corner, rgba_from_color(c.color))
 		case Rectangle_Ring_Command:
-			{
-				// draw_rounded_rectangle_ring(c.pos, {}, c.size, c.corner, c.thickness, c.color)
-				win.draw_rectangle(renderer, c.pos, c.size, rgba_from_color(c.color))
-			}
+			win.draw_rounded_rectangle_ring(renderer, c.pos, c.size, c.corner, c.thickness, rgba_from_color(c.color))
 		case Sprite_Command:
-			{
-				texture_size := Vec2{f32(g_grain_texture.width), f32(g_grain_texture.height)}
-				uv_begin := c.tex_pos / texture_size
-				uv_end := (c.tex_pos + c.tex_size) / texture_size
+			texture_size := Vec2{f32(g_grain_texture.width), f32(g_grain_texture.height)}
+			uv_begin := c.tex_pos / texture_size
+			uv_end := (c.tex_pos + c.tex_size) / texture_size
 
-				win.draw_texture(
-					renderer,
-					c.pos,
-					c.size,
-					g_grain_texture,
-					uv_begin,
-					uv_end,
-					rgba_from_color(c.color),
-				)
-			}
+			win.draw_texture(
+				renderer,
+				c.pos,
+				c.size,
+				g_grain_texture,
+				uv_begin,
+				uv_end,
+				rgba_from_color(c.color),
+			)
 		case Horizontal_Gradient_Command:
-			{
-				win.draw_gradient(
-					renderer,
-					c.pos,
-					c.size,
-					rgba_from_color(c.top_color),
-					rgba_from_color(c.bottom_color),
-				)
-			}
+			win.draw_gradient(
+				renderer,
+				c.pos,
+				c.size,
+				rgba_from_color(c.top_color),
+				rgba_from_color(c.bottom_color),
+			)
 		case Atlas_Command:
-			{
-				rect := atlas_sprite(c.font_size, c.key)
+			rect := atlas_sprite(c.font_size, c.key)
 
-				texture_size := Vec2{f32(g_atlas_texture.width), f32(g_atlas_texture.height)}
-				uv_begin := Vec2{f32(rect.x), f32(rect.y)} / texture_size
-				uv_end := Vec2{f32(rect.w + rect.x), f32(rect.h + rect.y)} / texture_size
+			texture_size := Vec2{f32(g_atlas_texture.width), f32(g_atlas_texture.height)}
+			uv_begin := Vec2{f32(rect.x), f32(rect.y)} / texture_size
+			uv_end := Vec2{f32(rect.w + rect.x), f32(rect.h + rect.y)} / texture_size
 
-				win.draw_texture(
-					renderer,
-					c.pos,
-					{f32(rect.w), f32(rect.h)},
-					&g_atlas_texture,
-					uv_begin,
-					uv_end,
-					rgba_from_color(c.color),
-					g_atlas_shader,
-				)
-			}
+			rect_size := Vec2{f32(rect.w), f32(rect.h)}
+
+			win.draw_texture(
+				renderer,
+				c.pos - (rect_size * c.align),
+				rect_size,
+				&g_atlas_texture,
+				uv_begin,
+				uv_end,
+				rgba_from_color(c.color),
+				g_atlas_shader,
+			)
 		}
 	}
 
-	debug_mouse(renderer, mouse)
-
-	win.draw_rounded_rect(renderer, {}, {})
-
+	// debug_mouse(renderer, mouse)
+	
 
 	renderer.ctx->OMSetRenderTargets(1, &renderer.dcomp_rtv, nil)
 	renderer.ctx->ClearRenderTargetView(renderer.dcomp_rtv, &{})
