@@ -488,64 +488,6 @@ app_update :: proc(state: ^App_State, mouse: win.Mouse, keyboard: win.Keyboard) 
 		app_update_end_time(state)
 	}
 
-	if state.focus_command != Relative_Focus.Current {
-		// TODO: Handle the defocus of focused "widgets" when they are not in the map (reset and edit when changing modes)
-		Nav_Node :: struct {
-			current, next, previous: Focus_ID,
-		}
-
-		edit_mode_nav_map := []Nav_Node {
-			{current = .Edit_H1, next = .Edit_H0, previous = .Play},
-			{current = .Edit_H0, next = .Edit_M1, previous = .Edit_H1},
-			{current = .Edit_M1, next = .Edit_M0, previous = .Edit_H0},
-			{current = .Edit_M0, next = .Edit_S1, previous = .Edit_M1},
-			{current = .Edit_S1, next = .Edit_S0, previous = .Edit_M0},
-			{current = .Edit_S0, next = .Play, previous = .Edit_S1},
-			{current = .Play, next = .Edit_H1, previous = .Edit_S0},
-		}
-		edit_default_focus: Focus_ID = .Edit_H1
-
-		countdown_mode_nav_map := []Nav_Node {
-			{current = .Play, next = .Reset, previous = .Reset},
-			{current = .Reset, next = .Play, previous = .Play},
-		}
-		countdown_default_focus: Focus_ID = .Play
-
-		search_in_map :: proc(
-			nav_map: []Nav_Node,
-			focus: Focus_ID,
-		) -> (
-			result: Nav_Node,
-			ok: bool,
-		) {
-			for node in nav_map {
-				if node.current == focus {
-					result = node
-					ok = true
-					return
-				}
-			}
-			return
-		}
-
-		switch c in state.focus_command {
-		case Edit_Focus_ID:
-			state.focused = c
-		case Control_Focus_ID:
-			state.focused = c
-		case Relative_Focus:
-			nav_map := edit_mode_nav_map if state.mode == .Edit else countdown_mode_nav_map
-			node, found := search_in_map(nav_map, state.focused)
-			default_focus := edit_default_focus if state.mode == .Edit else countdown_default_focus
-			if found {
-				state.focused = node.next if c == .Next else node.previous
-			} else {
-				state.focused = default_focus
-			}
-		}
-	}
-	state.focus_command = Relative_Focus.Current
-	state.focus_visible = state.focus_visibility_command
 
 	if state.mode == .Edit {
 		switch f in state.focused {
@@ -624,6 +566,9 @@ app_update :: proc(state: ^App_State, mouse: win.Mouse, keyboard: win.Keyboard) 
 			(0 if edit_mode else 50) * MILLISECOND,
 		)
 	}
+
+	// Reset the rendering
+	clear(&state.draw_commands)
 
 	// Finished countdown background rendering
 	{
@@ -879,8 +824,13 @@ app_update :: proc(state: ^App_State, mouse: win.Mouse, keyboard: win.Keyboard) 
 					mouse,
 					keyboard,
 				)
-
 				if state.mode == .Edit do signal = .None // Disable the reset button before the start of the countdown
+
+				if signal == .Click {
+					app_timer_pause(state)
+					app_reset(state)
+				}
+
 				opacity := tween.value(state.reset_button_alpha_tween)
 				outline := animated_color_from_signal(
 					signal,
@@ -947,10 +897,6 @@ app_update :: proc(state: ^App_State, mouse: win.Mouse, keyboard: win.Keyboard) 
 						},
 					)
 				}
-				if signal == .Click {
-					app_timer_pause(state)
-					app_reset(state)
-				}
 			}
 		}
 		// Chrome buttons
@@ -971,6 +917,66 @@ app_update :: proc(state: ^App_State, mouse: win.Mouse, keyboard: win.Keyboard) 
 			)
 		}
 	}
+
+	// After the update, now update the state of the app
+	if state.focus_command != Relative_Focus.Current {
+		// TODO: Handle the defocus of focused "widgets" when they are not in the map (reset and edit when changing modes)
+		Nav_Node :: struct {
+			current, next, previous: Focus_ID,
+		}
+
+		edit_mode_nav_map := []Nav_Node {
+			{current = .Edit_H1, next = .Edit_H0, previous = .Play},
+			{current = .Edit_H0, next = .Edit_M1, previous = .Edit_H1},
+			{current = .Edit_M1, next = .Edit_M0, previous = .Edit_H0},
+			{current = .Edit_M0, next = .Edit_S1, previous = .Edit_M1},
+			{current = .Edit_S1, next = .Edit_S0, previous = .Edit_M0},
+			{current = .Edit_S0, next = .Play, previous = .Edit_S1},
+			{current = .Play, next = .Edit_H1, previous = .Edit_S0},
+		}
+		edit_default_focus: Focus_ID = .Edit_H1
+
+		countdown_mode_nav_map := []Nav_Node {
+			{current = .Play, next = .Reset, previous = .Reset},
+			{current = .Reset, next = .Play, previous = .Play},
+		}
+		countdown_default_focus: Focus_ID = .Play
+
+		search_in_map :: proc(
+			nav_map: []Nav_Node,
+			focus: Focus_ID,
+		) -> (
+			result: Nav_Node,
+			ok: bool,
+		) {
+			for node in nav_map {
+				if node.current == focus {
+					result = node
+					ok = true
+					return
+				}
+			}
+			return
+		}
+
+		switch c in state.focus_command {
+		case Edit_Focus_ID:
+			state.focused = c
+		case Control_Focus_ID:
+			state.focused = c
+		case Relative_Focus:
+			nav_map := edit_mode_nav_map if state.mode == .Edit else countdown_mode_nav_map
+			node, found := search_in_map(nav_map, state.focused)
+			default_focus := edit_default_focus if state.mode == .Edit else countdown_default_focus
+			if found {
+				state.focused = node.next if c == .Next else node.previous
+			} else {
+				state.focused = default_focus
+			}
+		}
+	}
+	state.focus_command = Relative_Focus.Current
+	state.focus_visible = state.focus_visibility_command
 }
 
 app_reset :: proc(state: ^App_State) {
