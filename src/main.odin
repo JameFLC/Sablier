@@ -190,8 +190,6 @@ update :: proc(
 	// - Key binding ??
 	// - Animation settings ??
 
-	// TODO: Update accordingly the "will finish" counter even when in time selection mode
-
 	app_update(state, mouse, keyboard)
 
 	rgba_from_color :: proc(color: Color) -> win.RGBA {

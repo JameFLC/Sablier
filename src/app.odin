@@ -484,9 +484,6 @@ app_update :: proc(state: ^App_State, mouse: win.Mouse, keyboard: win.Keyboard) 
 		state.mode = .Over if app_remaining_time(state) < 0 else .CountDown
 	}
 
-	if state.mode == .CountDown {
-		app_update_end_time(state)
-	}
 
 
 	if state.mode == .Edit {
@@ -501,6 +498,8 @@ app_update :: proc(state: ^App_State, mouse: win.Mouse, keyboard: win.Keyboard) 
 			}
 		}
 	}
+
+	app_update_end_time(state)
 
 	//// Easing animation
 	{
