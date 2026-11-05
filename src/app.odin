@@ -1,5 +1,6 @@
 package main
 
+import "core:math/linalg"
 import "core:math"
 import "core:time"
 import "tween"
@@ -383,9 +384,31 @@ circle_button_signal :: proc(
 	mouse: win.Mouse,
 	keyboard: win.Keyboard,
 ) -> Signal {
-	offset := Vec2(mouse.pos) - pos
-	distance := math.sqrt(offset.x * offset.x + offset.y * offset.y)
-	if distance < radius {
+	return rectangle_button_signal(state, id, pos - radius, radius * 2, radius, mouse, keyboard)
+}
+
+rectangle_button_signal :: proc(
+	state: App_State,
+	id: Focus_ID,
+	pos: Vec2,
+	size: Vec2,
+	corner: f32,
+	mouse: win.Mouse,
+	keyboard: win.Keyboard,
+) -> Signal {
+	//// Calculate a rounded rectangle sdf
+	rectangle_center := pos + size * 0.5
+	rectangle_half_size := size * 0.5
+	offset := Vec2(mouse.pos) - rectangle_center
+	abs_offset := Vec2{math.abs(offset.x), math.abs(offset.y)}
+	// Distance from the nearest corner 
+	clamped_corner_offset := Vec2 {
+		math.max(abs_offset.x - rectangle_half_size.x + corner, 0),
+		math.max(abs_offset.y - rectangle_half_size.y + corner, 0),
+	}
+	distance := linalg.length(clamped_corner_offset)
+
+	if distance <= corner {
 		if .Down in mouse.button_left {
 			if .Click in mouse.button_left {
 				return .Click
