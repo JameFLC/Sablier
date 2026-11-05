@@ -24,7 +24,7 @@ lerp_color :: proc (a, b: Color, t: $E) -> (x: Color) {
 
 set_alpha :: proc(color: Color, a: u8) -> Color {
 	color := color
-	color.a = u8((f32(a) * f32(color.a) / 255) * 255)
+	color.a = a
 	return color
 }
 
