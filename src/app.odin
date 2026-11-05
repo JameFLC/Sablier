@@ -55,10 +55,15 @@ Focus_Command :: union {
 	Relative_Focus,
 }
 
+Edit_Command :: enum {
+	Back,
+}
+
 // Commands for editing the timer's clock
 Number_Command :: union {
 	None,
 	Number_Key,
+	Edit_Command,
 }
 
 //// Animation
@@ -484,8 +489,6 @@ app_update :: proc(state: ^App_State, mouse: win.Mouse, keyboard: win.Keyboard) 
 		state.mode = .Over if app_remaining_time(state) < 0 else .CountDown
 	}
 
-
-
 	if state.mode == .Edit {
 		switch f in state.focused {
 		case Control_Focus_ID:
@@ -495,6 +498,12 @@ app_update :: proc(state: ^App_State, mouse: win.Mouse, keyboard: win.Keyboard) 
 			case Number_Key:
 				update_edit_duration(state, f, n)
 				app_set_focus(state, .Next, true)
+			case Edit_Command:
+				if n == .Back {
+					update_edit_duration(state, f, .Zero)
+					next_focus: Relative_Focus = .Current if f == .Edit_H1 else .Previous
+					app_set_focus(state, next_focus, true)
+				}
 			}
 		}
 	}

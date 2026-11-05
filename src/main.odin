@@ -116,6 +116,7 @@ main :: proc() {
 		win.set_key(&window.keyboard[.Enter], win.is_key_down(win32.VK_RETURN))
 		win.set_key(&window.keyboard[.Space], win.is_key_down(win32.VK_SPACE))
 		win.set_key(&window.keyboard[.R], win.is_key_down(win32.VK_R))
+		win.set_key(&window.keyboard[.Back], win.is_key_down(win32.VK_BACK))
 
 		is_zero_down := win.is_key_down(win32.VK_0) || win.is_key_down(win32.VK_NUMPAD0)
 		win.set_key(&window.keyboard[.Zero], is_zero_down)
@@ -177,6 +178,9 @@ update :: proc(
 		if .Click in command {
 			if number_key, ok := number_key_from_keyboard(type); ok {
 				app_input_number(state, number_key)
+			}
+			if type == .Back {
+				app_input_number(state, .Back)
 			}
 		}
 	}
