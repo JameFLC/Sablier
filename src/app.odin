@@ -401,7 +401,7 @@ rectangle_button_signal :: proc(
 	rectangle_half_size := size * 0.5
 	offset := Vec2(mouse.pos) - rectangle_center
 	abs_offset := Vec2{math.abs(offset.x), math.abs(offset.y)}
-	// Distance from the nearest corner 
+	// Distance from the nearest corner
 	clamped_corner_offset := Vec2 {
 		math.max(abs_offset.x - rectangle_half_size.x + corner, 0),
 		math.max(abs_offset.y - rectangle_half_size.y + corner, 0),
@@ -429,7 +429,7 @@ rectangle_button_signal :: proc(
 
 CHROME_BUTTON_WIDTH :: 48
 CHROME_BUTTON_HEIGHT :: 32
-// TODO make this a real button at some point
+// TODO make this a real button at some point using rectangle_button_signal
 draw_chrome_button :: proc(
 	state: ^App_State,
 	pos: Vec2,
@@ -668,7 +668,7 @@ app_update :: proc(state: ^App_State, mouse: win.Mouse, keyboard: win.Keyboard) 
 				},
 			)
 		}
-		timer_clock_size, _, _ := measure_clock_size(.Regular)
+		timer_clock_size, timer_number_rect, timer_colon_rect := measure_clock_size(.Regular)
 		// Progress bar
 		{
 			progress_bar_alpha := tween.value(state.progress_bar_alpha_tween)
@@ -714,10 +714,64 @@ app_update :: proc(state: ^App_State, mouse: win.Mouse, keyboard: win.Keyboard) 
 		}
 		// Clock
 		{
+			timer_origin := timer_center - timer_clock_size / 2
+			
+			// First pass for
+			if state.mode == .Edit {
+
+				num_offset := f32(timer_number_rect.w)
+				colon_offset := f32(timer_colon_rect.w)
+
+				pen := timer_origin
+
+				offset_map := [6]struct {
+					id:                Edit_Focus_ID,
+					horizontal_offset: f32,
+				} {
+					{.Edit_H1, 0},
+					{.Edit_H0, num_offset},
+					{.Edit_M1, num_offset * 2 + colon_offset},
+					{.Edit_M0, num_offset * 3 + colon_offset},
+					{.Edit_S1, num_offset * 4 + colon_offset * 2},
+					{.Edit_S0, num_offset * 5 + colon_offset * 2},
+				}
+				number_rect_size := Vec2{f32(timer_number_rect.w), f32(timer_number_rect.h)}
+
+				for element in offset_map {
+					PADDING :: Vec2{1, 1}
+					pen := timer_origin + {element.horizontal_offset, 0}
+
+					signal := rectangle_button_signal(
+						state^,
+						state.focused,
+						pen,
+						number_rect_size,
+						0,
+						mouse,
+						keyboard,
+					)
+
+					if signal == .Hovered || signal == .Click {
+						append_draw_command(
+							state,
+							Rectangle_Command {
+								pos = pen - PADDING,
+								size = number_rect_size + PADDING * 2,
+								corner = 4,
+								color = multiply_alpha(COL_ACCENT_HOVER, .3),
+							},
+						)
+					}
+					if signal == .Click {
+						app_set_focus(state, element.id, true)
+					}
+				}
+			}
+
 			// Edit mode selection
 			draw_command_clock_selection(
 				state,
-				timer_center - timer_clock_size / 2,
+				timer_origin,
 				.Regular,
 				state.focused,
 				tween.value(state.edit_cursor_alpha_tween),
@@ -725,7 +779,7 @@ app_update :: proc(state: ^App_State, mouse: win.Mouse, keyboard: win.Keyboard) 
 			// Clock
 			draw_command_clock(
 				state,
-				timer_center - timer_clock_size / 2,
+				timer_origin,
 				.Regular,
 				formated_from_duration(remaining),
 				COL_TEXT_PRIMARY,
