@@ -456,13 +456,22 @@ make_app :: proc() -> (state: App_State) {
 }
 
 // Update the internal of the app state
-app_update :: proc(
-	state: ^App_State,
-	mouse: win.Mouse,
-	keyboard: win.Keyboard,
-) {
-	// Reset the rendering
-	clear(&state.draw_commands)
+app_update :: proc(state: ^App_State, mouse: win.Mouse, keyboard: win.Keyboard) {
+
+	// Keyboard
+	shift := .Down in keyboard[.Shift]
+	ctrl := .Down in keyboard[.Ctrl]
+	if .Click in keyboard[.R] do app_reset(state)
+	if .Click in keyboard[.Tab] do app_set_focus(state, .Previous if shift else .Next, true)
+	if .Click in keyboard[.Right] do app_set_focus(state, .Next, true)
+	if .Click in keyboard[.Left] do app_set_focus(state, .Previous, true)
+	if mouse.button_left == {.Click} do app_set_focus(state, .Current, false)
+	if .Click in keyboard[.Space] do app_timer_toggle(state)
+	if .Click in keyboard[.Enter] {
+		if app_user_focusing_edit_box(state) {
+			app_timer_play(state)
+		}
+	}
 
 	if state.mode == .Edit {
 		if state.timer.running {
