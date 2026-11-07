@@ -251,12 +251,13 @@ update :: proc(
 	// - Key binding ??
 	// - Animation settings ??
 
-	// TODO: Make the app not listen to keyboard event when the window is not active
-	// - This is not a key logger
-
-	// TODO: Make the app continue to execute when the app is dragged.
 	// TODO: Make the app do something better when getting to the end.
 	// - For now play a sound.
+
+	// TODO: finish bundling all resources into the application itself
+	// - Textures
+	// - Audio for mini audio
+	// Probably the load directory directive or something
 
 	app_update(state, mouse, keyboard)
 
