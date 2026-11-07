@@ -181,14 +181,13 @@ main :: proc() {
 
 			if state.timer_just_finished {
 				ma.engine_play_sound(ma_engine, "./res/Sand_Sound.wav", nil)
+				win32.ShowWindow(window.hwnd, win32.SW_RESTORE)
+				win32.SetForegroundWindow(window.hwnd)
 			}
-
-			window_end_frame(window)
 		}
 	}
 
 	msg: win32.MSG
-
 	outer: for  {
 		sync.mutex_lock(&thread_data.mutex)
 		if should_quit do break
@@ -213,10 +212,6 @@ main :: proc() {
 	fmt.println("End of program-------------------------")
 	free_all(context.temp_allocator)
 }
-
-window_end_frame :: proc(window: ^win.Window) {
-}
-
 update :: proc(
 	state: ^App_State,
 	renderer: ^win.Renderer,
