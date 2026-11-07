@@ -516,7 +516,6 @@ app_update :: proc(state: ^App_State, mouse: win.Mouse, keyboard: win.Keyboard) 
 		state.mode = .Over if timer_finished else .CountDown
 	}
 
-
 	if state.mode == .Edit {
 		switch f in state.focused {
 		case Control_Focus_ID:

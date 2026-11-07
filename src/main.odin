@@ -1,5 +1,7 @@
 package main
 
+import "core:sync"
+import "core:thread"
 import "base:runtime"
 import "core:fmt"
 import "core:image"
@@ -11,12 +13,10 @@ import ma "vendor:miniaudio"
 
 import "win"
 
-
 g_atlas_texture: win.Texture_2D
 g_grain_texture: ^win.Texture_2D
 g_atlas_shader: ^d3d.IPixelShader
 g_premult_shader: ^d3d.IPixelShader
-
 
 main :: proc() {
 	when ODIN_DEBUG {
@@ -98,70 +98,117 @@ main :: proc() {
 	}
 
 
-
-	ma_engine : ma.engine
+	ma_engine: ma.engine
 	ma_result := ma.engine_init(nil, &ma_engine)
+	should_quit := false
 
-	shouldQuit := false
-	outer: for !shouldQuit {
-		msg: win32.MSG
+	Thread_Data :: struct {
+		window : ^win.Window,
+		state : ^App_State,
+		ma_engine : ^ma.engine,
+		should_quit : ^bool,
+		mutex : sync.Mutex
+	}
+	thread_data := Thread_Data {
+		window = window,
+		state = &state,
+		ma_engine = &ma_engine,
+		should_quit = &should_quit,
+	}
+
+	t := thread.create(update_loop)
+	assert(t != nil)
+	t.data = &thread_data
+
+	thread.start(t)
+
+	update_loop :: proc(t: ^thread.Thread) {
+		thread_data := transmute(^Thread_Data)(t.data)
+		window := thread_data.window
+		state := thread_data.state
+		ma_engine := thread_data.ma_engine
+		should_quit := thread_data.should_quit
+		mutex := &thread_data.mutex
+		for {
+			sync.mutex_lock(mutex)
+			quit_now := should_quit^
+			sync.mutex_unlock(mutex)
+
+			if quit_now == true{
+				break
+			}
+
+			hwnd := window.hwnd
+
+			win.set_key(&window.keyboard[.Shift], win.is_key_down(hwnd, win32.VK_SHIFT))
+			win.set_key(&window.keyboard[.Ctrl],  win.is_key_down(hwnd, win32.VK_CONTROL))
+			win.set_key(&window.keyboard[.Tab],   win.is_key_down(hwnd, win32.VK_TAB))
+			win.set_key(&window.keyboard[.Left],  win.is_key_down(hwnd, win32.VK_LEFT))
+			win.set_key(&window.keyboard[.Right], win.is_key_down(hwnd, win32.VK_RIGHT))
+			win.set_key(&window.keyboard[.Enter], win.is_key_down(hwnd, win32.VK_RETURN))
+			win.set_key(&window.keyboard[.Space], win.is_key_down(hwnd, win32.VK_SPACE))
+			win.set_key(&window.keyboard[.R],     win.is_key_down(hwnd, win32.VK_R))
+			win.set_key(&window.keyboard[.Back],  win.is_key_down(hwnd, win32.VK_BACK))
+
+			is_zero_down  := win.is_key_down(hwnd, win32.VK_0) || win.is_key_down(hwnd, win32.VK_NUMPAD0)
+			win.set_key(&window.keyboard[.Zero], is_zero_down)
+			is_one_down   := win.is_key_down(hwnd, win32.VK_1) || win.is_key_down(hwnd, win32.VK_NUMPAD1)
+			win.set_key(&window.keyboard[.One], is_one_down)
+			is_two_down   := win.is_key_down(hwnd, win32.VK_2) || win.is_key_down(hwnd, win32.VK_NUMPAD2)
+			win.set_key(&window.keyboard[.Two], is_two_down)
+			is_three_down := win.is_key_down(hwnd, win32.VK_3) || win.is_key_down(hwnd, win32.VK_NUMPAD3)
+			win.set_key(&window.keyboard[.Three], is_three_down)
+			is_four_down  := win.is_key_down(hwnd, win32.VK_4) || win.is_key_down(hwnd, win32.VK_NUMPAD4)
+			win.set_key(&window.keyboard[.Four], is_four_down)
+			is_five_down  := win.is_key_down(hwnd, win32.VK_5) || win.is_key_down(hwnd, win32.VK_NUMPAD5)
+			win.set_key(&window.keyboard[.Five], is_five_down)
+			is_six_down   := win.is_key_down(hwnd, win32.VK_6) || win.is_key_down(hwnd, win32.VK_NUMPAD6)
+			win.set_key(&window.keyboard[.Six], is_six_down)
+			is_seven_down := win.is_key_down(hwnd, win32.VK_7) || win.is_key_down(hwnd, win32.VK_NUMPAD7)
+			win.set_key(&window.keyboard[.Seven], is_seven_down)
+			is_eight_down := win.is_key_down(hwnd, win32.VK_8) || win.is_key_down(hwnd, win32.VK_NUMPAD8)
+			win.set_key(&window.keyboard[.Eight], is_eight_down)
+			is_nine_down  := win.is_key_down(hwnd, win32.VK_9) || win.is_key_down(hwnd, win32.VK_NUMPAD9)
+			win.set_key(&window.keyboard[.Nine], is_nine_down)
+
+			window.mouse.pos = win.mouse_position(window^)
+			win.set_key(&window.mouse.button_left, win.is_key_down(hwnd, win32.VK_LBUTTON))
+			win.set_key(&window.mouse.button_right, win.is_key_down(hwnd, win32.VK_RBUTTON))
+
+			update(state, window.renderer, window.mouse, window.keyboard)
+
+			win.set_window_on_top(window.hwnd, state.mode == .Over)
+
+			if state.timer_just_finished {
+				ma.engine_play_sound(ma_engine, "./res/Sand_Sound.wav", nil)
+			}
+
+			window_end_frame(window)
+		}
+	}
+
+	msg: win32.MSG
+
+	outer: for  {
+		sync.mutex_lock(&thread_data.mutex)
+		if should_quit do break
+		sync.mutex_unlock(&thread_data.mutex)
 		for win32.PeekMessageW(&msg, nil, 0, 0, win32.PM_REMOVE) {
 			switch msg.message {
 			case win32.WM_QUIT:
-				shouldQuit = true
+				sync.mutex_lock(&thread_data.mutex)
+				should_quit = true
+				sync.mutex_unlock(&thread_data.mutex)
 				break outer
 			}
 			win32.TranslateMessage(&msg)
 			win32.DispatchMessageW(&msg)
 		}
-
-		hwnd := window.hwnd
-
-		win.set_key(&window.keyboard[.Shift], win.is_key_down(hwnd, win32.VK_SHIFT))
-		win.set_key(&window.keyboard[.Ctrl], win.is_key_down(hwnd, win32.VK_CONTROL))
-		win.set_key(&window.keyboard[.Tab], win.is_key_down(hwnd, win32.VK_TAB))
-		win.set_key(&window.keyboard[.Left], win.is_key_down(hwnd, win32.VK_LEFT))
-		win.set_key(&window.keyboard[.Right], win.is_key_down(hwnd, win32.VK_RIGHT))
-		win.set_key(&window.keyboard[.Enter], win.is_key_down(hwnd, win32.VK_RETURN))
-		win.set_key(&window.keyboard[.Space], win.is_key_down(hwnd, win32.VK_SPACE))
-		win.set_key(&window.keyboard[.R], win.is_key_down(hwnd, win32.VK_R))
-		win.set_key(&window.keyboard[.Back], win.is_key_down(hwnd, win32.VK_BACK))
-
-		is_zero_down := win.is_key_down(hwnd, win32.VK_0) || win.is_key_down(hwnd, win32.VK_NUMPAD0)
-		win.set_key(&window.keyboard[.Zero], is_zero_down)
-		is_one_down := win.is_key_down(hwnd, win32.VK_1) || win.is_key_down(hwnd, win32.VK_NUMPAD1)
-		win.set_key(&window.keyboard[.One], is_one_down)
-		is_two_down := win.is_key_down(hwnd, win32.VK_2) || win.is_key_down(hwnd, win32.VK_NUMPAD2)
-		win.set_key(&window.keyboard[.Two], is_two_down)
-		is_three_down := win.is_key_down(hwnd, win32.VK_3) || win.is_key_down(hwnd, win32.VK_NUMPAD3)
-		win.set_key(&window.keyboard[.Three], is_three_down)
-		is_four_down := win.is_key_down(hwnd, win32.VK_4) || win.is_key_down(hwnd, win32.VK_NUMPAD4)
-		win.set_key(&window.keyboard[.Four], is_four_down)
-		is_five_down := win.is_key_down(hwnd, win32.VK_5) || win.is_key_down(hwnd, win32.VK_NUMPAD5)
-		win.set_key(&window.keyboard[.Five], is_five_down)
-		is_six_down := win.is_key_down(hwnd, win32.VK_6) || win.is_key_down(hwnd, win32.VK_NUMPAD6)
-		win.set_key(&window.keyboard[.Six], is_six_down)
-		is_seven_down := win.is_key_down(hwnd, win32.VK_7) || win.is_key_down(hwnd, win32.VK_NUMPAD7)
-		win.set_key(&window.keyboard[.Seven], is_seven_down)
-		is_eight_down := win.is_key_down(hwnd, win32.VK_8) || win.is_key_down(hwnd, win32.VK_NUMPAD8)
-		win.set_key(&window.keyboard[.Eight], is_eight_down)
-		is_nine_down := win.is_key_down(hwnd, win32.VK_9) || win.is_key_down(hwnd, win32.VK_NUMPAD9)
-		win.set_key(&window.keyboard[.Nine], is_nine_down)
-
-		window.mouse.pos = win.mouse_position(window^)
-		win.set_key(&window.mouse.button_left, win.is_key_down(hwnd, win32.VK_LBUTTON))
-		win.set_key(&window.mouse.button_right, win.is_key_down(hwnd, win32.VK_RBUTTON))
-
-		update(&state, window.renderer, window.mouse, window.keyboard)
-		
-		win.set_window_on_top(window.hwnd, state.mode == .Over)
-
-		if state.timer_just_finished {
-			ma.engine_play_sound(&ma_engine, "./res/Sand_Sound.wav", nil)
-		}
-
-		window_end_frame(window)
 	}
+
+
+	thread.join(t)
+	thread.destroy(t)
 
 	fmt.println("End of program-------------------------")
 	free_all(context.temp_allocator)
@@ -214,6 +261,7 @@ update :: proc(
 
 	// TODO: Make the app continue to execute when the app is dragged.
 	// TODO: Make the app do something better when getting to the end.
+	// - For now play a sound.
 
 	app_update(state, mouse, keyboard)
 
@@ -232,14 +280,34 @@ update :: proc(
 		case Circle_Command:
 			if c.radius <= 0 do break
 			offset := c.radius
-			win.draw_rounded_rectangle(renderer, c.pos - (c.radius), c.radius * 2, c.radius, rgba_from_color(c.color))
+			win.draw_rounded_rectangle(
+				renderer,
+				c.pos - (c.radius),
+				c.radius * 2,
+				c.radius,
+				rgba_from_color(c.color),
+			)
 		case Ring_Command:
 			if c.radius <= 0 || c.thickness <= 0 do break
-			win.draw_rounded_rectangle_ring(renderer, c.pos - (c.radius), c.radius * 2, c.radius , c.thickness, rgba_from_color(c.color))
+			win.draw_rounded_rectangle_ring(
+				renderer,
+				c.pos - (c.radius),
+				c.radius * 2,
+				c.radius,
+				c.thickness,
+				rgba_from_color(c.color),
+			)
 		case Rectangle_Command:
 			win.draw_rounded_rectangle(renderer, c.pos, c.size, c.corner, rgba_from_color(c.color))
 		case Rectangle_Ring_Command:
-			win.draw_rounded_rectangle_ring(renderer, c.pos, c.size, c.corner, c.thickness, rgba_from_color(c.color))
+			win.draw_rounded_rectangle_ring(
+				renderer,
+				c.pos,
+				c.size,
+				c.corner,
+				c.thickness,
+				rgba_from_color(c.color),
+			)
 		case Sprite_Command:
 			texture_size := Vec2{f32(g_grain_texture.width), f32(g_grain_texture.height)}
 			uv_begin := c.tex_pos / texture_size
@@ -285,12 +353,12 @@ update :: proc(
 	}
 
 	// debug_mouse(renderer, mouse)
-	
+
 
 	renderer.ctx->OMSetRenderTargets(1, &renderer.dcomp_rtv, nil)
 	renderer.ctx->ClearRenderTargetView(renderer.dcomp_rtv, &{})
 
-	// Resolves the main render target to the ccomp rtv 
+	// Resolves the main render target to the ccomp rtv
 	win.resolve_render_target(renderer, &renderer.render_target)
 
 	base_size := renderer.size
@@ -313,12 +381,12 @@ debug_mouse :: proc(renderer: ^win.Renderer, mouse: win.Mouse) {
 		renderer,
 		Vec2(mouse.pos) + LEFT_OFFSET,
 		SIZE,
-		DOWN if .Down in mouse.button_left else UP
+		DOWN if .Down in mouse.button_left else UP,
 	)
 	win.draw_rectangle(
 		renderer,
 		Vec2(mouse.pos) + RIGHT_OFFSET,
 		SIZE,
-		DOWN if .Down in mouse.button_right else UP
+		DOWN if .Down in mouse.button_right else UP,
 	)
 }
