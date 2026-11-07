@@ -156,13 +156,14 @@ App_State :: struct {
 	mode:                        Mode,
 
 	// App state
-	end_time:                    time.Time, //     Projected or actual time the timer will end
-	focused:                     Focus_ID, //         Which "widget" is focused
-	focus_visible:               bool, //          Should the focused "widget" display its focused state
+	end_time:                    time.Time, // Projected or actual time the timer will end
+	focused:                     Focus_ID,  // Which "widget" is focused
+	focus_visible:               bool,      // Should the focused "widget" display its focused state
+	timer_just_finished:         bool,      // true on the frame the timer finished
 
 	// App commands
-	focus_command:               Focus_Command, // Focus command to take into account on the next udpate cycle
-	focus_visibility_command:    bool, // Visibility to take into account on the nest update cycle
+	focus_command:               Focus_Command,  // Focus command to take into account on the next udpate cycle
+	focus_visibility_command:    bool,           // Visibility to take into account on the nest update cycle
 	number_command:              Number_Command, // Clock input command to take into account on the next update cycle
 	// TODO: It would be nice to be able to save presets with something like shift+[1..0] and set the presets with alt+[1..0]
 
@@ -509,8 +510,12 @@ app_update :: proc(state: ^App_State, mouse: win.Mouse, keyboard: win.Keyboard) 
 	}
 
 	if state.mode != .Edit {
-		state.mode = .Over if app_remaining_time(state) < 0 else .CountDown
+		remaining_time := app_remaining_time(state)
+		timer_finished := remaining_time < 0
+		state.timer_just_finished = (state.mode == .CountDown) && timer_finished
+		state.mode = .Over if timer_finished else .CountDown
 	}
+
 
 	if state.mode == .Edit {
 		switch f in state.focused {

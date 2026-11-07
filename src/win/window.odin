@@ -438,3 +438,19 @@ mouse_position :: proc(window: Window) -> Vec2i {
 
 	return {int(pos.x), int(pos.y)}
 }
+
+is_window_on_top :: proc(hwnd: win32.HWND) -> bool {
+	ex_style := win32.GetWindowLongPtrW(hwnd, win32.GWL_EXSTYLE)
+    return (u32(ex_style) & win32.WS_EX_TOPMOST) != 0;
+}
+
+set_window_on_top :: proc(hwnd: win32.HWND, on_top: bool) {
+	top_most := win32.HWND_TOPMOST if on_top else win32.HWND_NOTOPMOST
+	win32.SetWindowPos(
+		hwnd, 
+		top_most,
+		0, 0, 0, 0,
+		win32.SWP_NOMOVE |
+		win32.SWP_NOSIZE
+	)
+}

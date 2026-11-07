@@ -4,11 +4,13 @@ import "base:runtime"
 import "core:fmt"
 import "core:image"
 import "core:image/png"
-import "core:math"
 import "core:mem"
 import win32 "core:sys/windows"
 import d3d "vendor:directx/d3d11"
+import ma "vendor:miniaudio"
+
 import "win"
+
 
 g_atlas_texture: win.Texture_2D
 g_grain_texture: ^win.Texture_2D
@@ -95,6 +97,11 @@ main :: proc() {
 		)
 	}
 
+
+
+	ma_engine : ma.engine
+	ma_result := ma.engine_init(nil, &ma_engine)
+
 	shouldQuit := false
 	outer: for !shouldQuit {
 		msg: win32.MSG
@@ -146,6 +153,12 @@ main :: proc() {
 		win.set_key(&window.mouse.button_right, win.is_key_down(hwnd, win32.VK_RBUTTON))
 
 		update(&state, window.renderer, window.mouse, window.keyboard)
+		
+		win.set_window_on_top(window.hwnd, state.mode == .Over)
+
+		if state.timer_just_finished {
+			ma.engine_play_sound(&ma_engine, "./res/Sand_Sound.wav", nil)
+		}
 
 		window_end_frame(window)
 	}
