@@ -40,14 +40,19 @@ Keyboard_Command :: enum {
 }
 Keyboard :: [Keyboard_Command]Key_States
 
-is_key_down :: proc(key: i32) -> bool {
-	bits := transmute(u16)win32.GetKeyState(key)
+get_key_state :: proc(hwnd: win32.HWND, key: i32) -> u16 {
+	if win32.GetForegroundWindow() == hwnd do return transmute(u16)win32.GetKeyState(key)
+	return 0
+}
+
+is_key_down :: proc(hwnd: win32.HWND, key: i32) -> bool {
+	bits := get_key_state(hwnd, key)
 	is_down := bits & (1 << 15) != 0
 	return is_down
 }
 
-is_key_toggled :: proc(key: i32) -> bool {
-	bits := transmute(u16)win32.GetKeyState(key)
+is_key_toggled :: proc(hwnd: win32.HWND, key: i32) -> bool {
+	bits := get_key_state(hwnd, key)
 	is_toggled := bits & (1) != 0
 	return is_toggled
 }
