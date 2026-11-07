@@ -431,22 +431,7 @@ is_system_dark_mode :: proc "contextless" (hwnd: win32.HWND) -> bool {
 	return light == 0
 }
 
-
-
 mouse_position :: proc(window: Window) -> Vec2i {
-	/*
-		POINT MousePos;
-		GetCursorPos(&MousePos);
-		ScreenToClient(Window, &MousePos);
-		NewInput->Mouse.X = MousePos.x;
-		NewInput->Mouse.Y = MousePos.y;
-		NewInput->Mouse.Z;
-		Win32ProcessKeyboardMessage(&NewInput->Mouse.ButtonLeft, GetKeyState(VK_LBUTTON) & (1 << 15));
-		Win32ProcessKeyboardMessage(&NewInput->Mouse.ButtonMiddle, GetKeyState(VK_MBUTTON) & (1 << 15));
-		Win32ProcessKeyboardMessage(&NewInput->Mouse.ButtonRight, GetKeyState(VK_RBUTTON) & (1 << 15));
-		Win32ProcessKeyboardMessage(&NewInput->Mouse.ButtonFront, GetKeyState(VK_XBUTTON2) & (1 << 15));
-		Win32ProcessKeyboardMessage(&NewInput->Mouse.ButtonBack, GetKeyState(VK_XBUTTON1) & (1 << 15));
-		*/
 	pos: win32.POINT
 	win32.GetCursorPos(&pos)
 	win32.ScreenToClient(window.hwnd, &pos)
