@@ -206,9 +206,9 @@ main :: proc() {
 			}
 			win32.TranslateMessage(&msg)
 			win32.DispatchMessageW(&msg)
+			win32.WaitMessage()
 		}
 	}
-
 
 	thread.join(t)
 	thread.destroy(t)
@@ -259,6 +259,7 @@ update :: proc(
 	// - For now play a sound.
 	
 	// TODO: Make sure that the app does not break completly when it goes on a differnt scalling screen
+	// TODO: Monitor and decrease cpu/gpu usage
 
 	app_update(state, mouse, keyboard)
 
@@ -363,7 +364,7 @@ update :: proc(
 	msaa_tex_desk: d3d.TEXTURE2D_DESC
 	renderer.render_target.msaa_tex->GetDesc(&msaa_tex_desk)
 
-	renderer.swap_chain->Present(0, {})
+	renderer.swap_chain->Present(1, {})
 }
 
 debug_mouse :: proc(renderer: ^win.Renderer, mouse: win.Mouse) {
