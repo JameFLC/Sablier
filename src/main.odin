@@ -96,10 +96,14 @@ main :: proc() {
 			"ps_premult_main",
 		)
 	}
-
-
+	
 	ma_engine: ma.engine
 	ma_result := ma.engine_init(nil, &ma_engine)
+	assert(ma_result == .SUCCESS)
+	sand_sound := #load("../res/Sand_Sound.wav")
+	ma_result = ma.resource_manager_register_encoded_data(ma.engine_get_resource_manager(&ma_engine), "sand_sound", raw_data(sand_sound), len(sand_sound))
+	assert(ma_result == .SUCCESS)
+
 	should_quit := false
 
 	Thread_Data :: struct {
@@ -180,7 +184,7 @@ main :: proc() {
 			win.set_window_on_top(window.hwnd, state.mode == .Over)
 
 			if state.timer_just_finished {
-				ma.engine_play_sound(ma_engine, "./res/Sand_Sound.wav", nil)
+				ma_result := ma.engine_play_sound(ma_engine, "sand_sound", nil)
 				win32.ShowWindow(window.hwnd, win32.SW_RESTORE)
 				win32.SetForegroundWindow(window.hwnd)
 			}
@@ -253,11 +257,8 @@ update :: proc(
 
 	// TODO: Make the app do something better when getting to the end.
 	// - For now play a sound.
-
-	// TODO: finish bundling all resources into the application itself
-	// - Textures
-	// - Audio for mini audio
-	// Probably the load directory directive or something
+	
+	// TODO: Make sure that the app does not break completly when it goes on a differnt scalling screen
 
 	app_update(state, mouse, keyboard)
 
