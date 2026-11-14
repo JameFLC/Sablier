@@ -14,25 +14,6 @@ time_to_ms :: proc(t: time.Time) -> i64 {
 
 lerp_f32 :: proc (a, b: f32, t: $E) -> (x: f32) {return a * (1 - t) + b * t}
 
-lerp_color :: proc (a, b: Color, t: $E) -> (x: Color) {
-	x.r = cast(u8)(f32(a.r) * (1 - t) + f32(b.r) * t)
-	x.g = cast(u8)(f32(a.g) * (1 - t) + f32(b.g) * t)
-	x.b = cast(u8)(f32(a.b) * (1 - t) + f32(b.b) * t)
-	x.a = cast(u8)(f32(a.a) * (1 - t) + f32(b.a) * t)
-	return
-}
-
-set_alpha :: proc(color: Color, a: u8) -> Color {
-	color := color
-	color.a = a
-	return color
-}
-
-multiply_alpha :: proc(color: Color, a: f32) -> Color {
-	color := color
-	color.a = u8((a * f32(color.a) / 255) * 255)
-	return color
-}
 
 animated_color_from_signal :: proc(
 	signal: Signal,
@@ -52,7 +33,7 @@ animated_color_from_signal :: proc(
 		(0 if is_down else 20) * MILLISECOND,
 	)
 
-	result = lerp_color(none, hovered, tween.value(color_tween.hover))
-	result = lerp_color(result, clicked, tween.value(color_tween.clicked))
+	result = lerp_colors(none, hovered, tween.value(color_tween.hover))
+	result = lerp_colors(result, clicked, tween.value(color_tween.clicked))
 	return
 }

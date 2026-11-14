@@ -482,10 +482,6 @@ draw_rounded_rectangle_ring :: proc(
 			append(&payload.indices, u32(i) % VERTEX_COUNT)
 			append(&payload.indices, u32(i + 1) % VERTEX_COUNT)
 			append(&payload.indices, u32(i + 2) % VERTEX_COUNT)
-			
-			append(&payload.indices, u32(i + 2) % VERTEX_COUNT)
-			append(&payload.indices, u32(i + 3) % VERTEX_COUNT)
-			append(&payload.indices, u32(i) % VERTEX_COUNT)
 		}
 	}
 	draw_simple_vertex_payload(renderer, payload)

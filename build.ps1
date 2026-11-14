@@ -10,7 +10,8 @@ odin build (Join-Path $PSScriptRoot "src") `
     -debug `
     -resource:$ResourceFile `
     -extra-linker-flags:"/SUBSYSTEM:WINDOWS"
-    # -o:speed `
+    # -define:TRACY_ENABLE=true
+    # -o:speed 
 
     # For release build, remove the debug line and add:
 

@@ -19,7 +19,6 @@ import "tracy"
 g_atlas_texture: win.Texture_2D
 g_grain_texture: ^win.Texture_2D
 g_atlas_shader: ^d3d.IPixelShader
-g_premult_shader: ^d3d.IPixelShader
 
 main :: proc() {
 	when ODIN_DEBUG {
@@ -98,15 +97,6 @@ main :: proc() {
 		grain_texture, g_t_ok := win.upload_image_to_gpu(window.renderer, grain_image)
 		assert(g_t_ok)
 		g_grain_texture = &grain_texture
-	}
-
-	{
-		shader_loaded: win32.HRESULT
-		g_premult_shader, shader_loaded = win.compile_pixel_shader(
-			window.renderer.device,
-			#load("../res/shaders/sprite.hlsl"),
-			"ps_premult_main",
-		)
 	}
 	
 	ma_engine: ma.engine
@@ -195,6 +185,7 @@ main :: proc() {
 			win.set_key(&window.mouse.button_left, win.is_key_down(hwnd, win32.VK_LBUTTON))
 			win.set_key(&window.mouse.button_right, win.is_key_down(hwnd, win32.VK_RBUTTON))
 
+			state.system_theme = window.theme // TODO: This is not thread safe
 			update(state, window.renderer, window.mouse, window.keyboard)
 
 			win.set_window_on_top(window.hwnd, state.mode == .Over)
@@ -281,12 +272,17 @@ update :: proc(
 	// - Accent color ??
 	// - Key binding ??
 	// - Animation settings ??
-
-	// TODO: Make the app do something better when getting to the end.
-	// - For now play a sound.
+	// - Time presets
+	//   - Ctrl+Shift+[1:9] to save the currently entered time
+	//   - Ctrl/Alt+[1:9] to set the current time to the saved one
+	// - Theme color and backdrops
+	//   - Will need better color handling
+	//   - Would probably need to dispay some icons to not get lost
 	
 	// TODO: Make sure that the app does not break completly when it goes on a differnt scalling screen
 	// TODO: Monitor and decrease cpu/gpu usage
+	// TODO: Make sure it works with numpad and azerty
+	// TODO: Handle key up down to increase decrease numbers in the edit box
 
 	app_update(state, mouse, keyboard)
 
@@ -348,6 +344,7 @@ update :: proc(
 				uv_begin,
 				uv_end,
 				rgba_from_color(c.color),
+				g_atlas_shader
 			)
 		case Horizontal_Gradient_Command:
 			win.draw_gradient(
@@ -382,12 +379,15 @@ update :: proc(
 	tracy.ZoneEnd(ctx)
 
 	{
-		tracy.ZoneN("Resolve and Present")
+		tracy.ZoneN("Resolve")
 		renderer.ctx->OMSetRenderTargets(1, &renderer.dcomp_rtv, nil)
 		renderer.ctx->ClearRenderTargetView(renderer.dcomp_rtv, &{})
 
 		// Resolves the main render target to the ccomp rtv
 		win.resolve_render_target(renderer, &renderer.render_target)
+	}
+	{
+		tracy.ZoneN("Present")
 		renderer.swap_chain->Present(1, {})
 	}
 }

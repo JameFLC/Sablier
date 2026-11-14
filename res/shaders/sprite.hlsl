@@ -33,7 +33,7 @@ float4 ps_main(pixel_input input) : SV_TARGET {
 // Takes the r channel of the texture as an alpha mask
 float4 ps_mask_to_alpha_main(pixel_input input) : SV_TARGET {
     float mask = sprite.Sample(texture_sampler, input.uv).r;
-    return float4(input.color.rgb, mask);
+    return float4(input.color.rgb, mask * input.color.a);
 }
 
 // Does premultiplicated alpha

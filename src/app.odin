@@ -170,6 +170,7 @@ App_State :: struct {
 	// TODO: It would be nice to be able to save presets with something like shift+[1..0] and set the presets with alt+[1..0]
 
 	// Animation state
+	theme_tween:                 tween.Tween, // Handles the transition between light and dark theme
 	pause_progress_color_tween:  tween.Tween, // Handles the progress bar color when the timer is running or paused
 	over_background_alpha_tween: tween.Tween, // Handles the visibility of the animated gradient background when the timer is finished
 	timer_transform_tween:       tween.Tween, // Handles the position of the main clock / edit box
@@ -178,7 +179,6 @@ App_State :: struct {
 	progress_bar_alpha_tween:    tween.Tween, // Handles the opacity of the whole progress bar
 	button_centering_tween:      tween.Tween, // Handles the horizontal alignement of the play and reset button depending if only one or the two buttons are visible
 	reset_button_alpha_tween:    tween.Tween, // Handles the opacity of the reset button
-	end_time_clock_alpha_tween:  tween.Tween, // Handles the opacity of the end time clock
 	// Button tweens
 	pause_btn_color_tween:       Button_Color_Tween,
 	reset_btn_outl_tween:        Button_Color_Tween,
@@ -188,6 +188,8 @@ App_State :: struct {
 	// Rendering
 	draw_commands:               [dynamic; 50]Draw_Command,
 	window_size:                 Vec2,
+	theme:                       Theme,
+	system_theme:                win.Theme
 }
 
 ////////////////////////////////////////////////////////////////////////////////
@@ -320,7 +322,7 @@ draw_command_clock_selection :: proc(
 			pos = pen - PADDING,
 			size = number_rect_size + PADDING * 2,
 			corner = 4,
-			color = multiply_alpha(COL_ACCENT, alpha),
+			color = multiply_alpha(state.theme[.Accent], alpha),
 		},
 	)
 }
@@ -430,41 +432,6 @@ rectangle_button_signal :: proc(
 	return .None
 }
 
-CHROME_BUTTON_WIDTH :: 48
-CHROME_BUTTON_HEIGHT :: 32
-// TODO make this a real button at some point using rectangle_button_signal
-draw_chrome_button :: proc(
-	state: ^App_State,
-	pos: Vec2,
-	key: Sprite_Key,
-	highlight_color: Color,
-	mouse: win.Mouse,
-) {
-	size := Vec2{CHROME_BUTTON_WIDTH, CHROME_BUTTON_HEIGHT}
-
-	is_hovering :=
-		(pos.x < f32(mouse.pos.x) && f32(mouse.pos.x) <= pos.x + size.x) &&
-		(pos.y < f32(mouse.pos.y) && f32(mouse.pos.y) <= pos.y + size.y)
-
-	background := highlight_color if is_hovering else COL_TRANSPARENT
-
-	append_draw_command(state, Rectangle_Command{pos = pos, size = size, color = background})
-
-	icon_center := pos + size / 2
-
-	append_draw_command(
-		state,
-		Atlas_Command {
-			pos = icon_center,
-			align = {0.5, 0.5},
-			font_size = .Header,
-			key = key,
-			color = COL_TEXT_PRIMARY,
-		},
-	)
-}
-
-
 ////////////////////////////////////////////////////////////////////////////////
 //// General procedures
 
@@ -472,6 +439,7 @@ draw_chrome_button :: proc(
 make_app :: proc() -> (state: App_State) {
 	app_set_focus(&state, .Edit_H1, true)
 
+	state.theme_tween = tween.make() // TODO: Set the value based on the system theme while starting
 	state.pause_progress_color_tween = tween.make()
 	state.over_background_alpha_tween = tween.make()
 	state.timer_transform_tween = tween.make()
@@ -482,13 +450,12 @@ make_app :: proc() -> (state: App_State) {
 	state.button_centering_tween = tween.make(1)
 	state.reset_button_alpha_tween = tween.make()
 
-	state.end_time_clock_alpha_tween = tween.make()
 	return
 }
 
 // Update the internal of the app state
 app_update :: proc(state: ^App_State, mouse: win.Mouse, keyboard: win.Keyboard) {
-
+	tracy.ZoneN("App Update")
 	// Keyboard
 	shift := .Down in keyboard[.Shift]
 	ctrl := .Down in keyboard[.Ctrl]
@@ -539,9 +506,17 @@ app_update :: proc(state: ^App_State, mouse: win.Mouse, keyboard: win.Keyboard) 
 
 	app_update_end_time(state)
 
+	state.theme = LIGHT_THEME if state.system_theme == .Light else DARK_THEME // TODO: This should work with auto to, not the case right now
+
 	//// Easing animation
 	{
 		tracy.ZoneN("Tween")
+		tween.to(
+			&state.theme_tween,
+			1 if state.system_theme == .Light else 0,
+			.Linear,
+			200 * MILLISECOND,
+		)
 		use_accent_color := state.timer.running
 		tween.to(
 			&state.pause_progress_color_tween,
@@ -596,14 +571,10 @@ app_update :: proc(state: ^App_State, mouse: win.Mouse, keyboard: win.Keyboard) 
 			.Circular_Out,
 			(200 if edit_mode else 300) * MILLISECOND,
 		)
-		tween.to(
-			&state.end_time_clock_alpha_tween,
-			0 if edit_mode else 1,
-			.Quadratic_In_Out,
-			(300 if edit_mode else 200) * MILLISECOND,
-			(0 if edit_mode else 50) * MILLISECOND,
-		)
 	}
+
+	state.theme = lerp_themes(DARK_THEME, LIGHT_THEME, tween.value(state.theme_tween))
+	theme := &state.theme
 
 	// Reset the rendering
 	clear(&state.draw_commands)
@@ -613,8 +584,8 @@ app_update :: proc(state: ^App_State, mouse: win.Mouse, keyboard: win.Keyboard) 
 		tracy.ZoneN("Finished Countdown")
 		time_ms := time_to_ms(time.now())
 		noise_texture_offset := Vec2 {
-			f32((time_ms / 160 * 4152) % 6789),
-			f32((time_ms / 160 * 4152) % 6789),
+			f32((time_ms / 150 * 4152) % 6789),
+			f32((time_ms / 150 * 4152) % 6789),
 		}
 		background_alpha := tween.value(state.over_background_alpha_tween)
 		append_draw_command(
@@ -625,7 +596,7 @@ app_update :: proc(state: ^App_State, mouse: win.Mouse, keyboard: win.Keyboard) 
 				tex_pos = noise_texture_offset,
 				tex_size = state.window_size,
 				kind = .Noise,
-				color = multiply_alpha({65, 65, 65, 55}, background_alpha),
+				color = multiply_alpha(theme[.Sand_Color], background_alpha),
 			},
 		)
 		append_draw_command(
@@ -633,8 +604,8 @@ app_update :: proc(state: ^App_State, mouse: win.Mouse, keyboard: win.Keyboard) 
 			Horizontal_Gradient_Command {
 				pos = {},
 				size = state.window_size,
-				top_color = COL_GRADIENT_TOP,
-				bottom_color = multiply_alpha(COL_GRADIENT_BOTTOM, background_alpha),
+				top_color = theme[.Gradient_Top],
+				bottom_color = multiply_alpha(theme[.Gradient_Bottom], background_alpha),
 			},
 		)
 	}
@@ -657,7 +628,7 @@ app_update :: proc(state: ^App_State, mouse: win.Mouse, keyboard: win.Keyboard) 
 					size = TIMER_SIZE,
 					corner = 4,
 					color = multiply_alpha(
-						COL_EDIT_BACKGROUND,
+						theme[.Edit_Background],
 						tween.value(state.edit_box_alpha_tween),
 					),
 				},
@@ -666,12 +637,12 @@ app_update :: proc(state: ^App_State, mouse: win.Mouse, keyboard: win.Keyboard) 
 			append_draw_command(
 				state,
 				Rectangle_Ring_Command {
-					pos = timer_center - TIMER_MIDDLE,
-					size = TIMER_SIZE,
+					pos = timer_center - TIMER_MIDDLE - 1,
+					size = TIMER_SIZE + 2,
 					corner = 4,
 					thickness = 1,
 					color = multiply_alpha(
-						COL_EDIT_OUTLINE_1,
+						theme[.Edit_Outline],
 						tween.value(state.edit_box_alpha_tween),
 					),
 				},
@@ -694,14 +665,14 @@ app_update :: proc(state: ^App_State, mouse: win.Mouse, keyboard: win.Keyboard) 
 					},
 					size = {timer_clock_size.x, BASE_HEIGHT},
 					corner = 2,
-					color = multiply_alpha(COL_PROGRESS, progress_bar_alpha),
+					color = multiply_alpha(theme[.Progress], progress_bar_alpha),
 				},
 			)
 			// Progress bar highlight
-			remaining_time_fraction := max(0, (f32(remaining) / f32(state.duration)))
-			fill_color := lerp_color(
-				COL_PROGRESS_INACTIVE,
-				COL_ACCENT,
+			remaining_time_fraction:= max(0, (f32(remaining) / f32(state.duration)))
+			fill_color := lerp_colors(
+				theme[.Progress_Inactive],
+				theme[.Accent],
 				tween.value(state.pause_progress_color_tween),
 			)
 			if remaining_time_fraction > 0 {
@@ -769,7 +740,7 @@ app_update :: proc(state: ^App_State, mouse: win.Mouse, keyboard: win.Keyboard) 
 								pos = pen - PADDING,
 								size = number_rect_size + PADDING * 2,
 								corner = 4,
-								color = multiply_alpha(COL_ACCENT_HOVER, .3),
+								color = multiply_alpha(theme[.Accent_Hover], .3),
 							},
 						)
 					}
@@ -793,7 +764,7 @@ app_update :: proc(state: ^App_State, mouse: win.Mouse, keyboard: win.Keyboard) 
 				timer_origin,
 				.Regular,
 				formated_from_duration(remaining),
-				COL_TEXT_PRIMARY,
+				theme[.Text_Primary],
 			)
 		}
 		// Top Clock - Duration
@@ -805,7 +776,7 @@ app_update :: proc(state: ^App_State, mouse: win.Mouse, keyboard: win.Keyboard) 
 				{(state.window_size.x - top_clock_size.x) / 2, 8},
 				.Header,
 				formated_from_duration(state.duration),
-				COL_TEXT_PRIMARY,
+				theme[.Text_Primary],
 			)
 		}
 		// End time Clock
@@ -817,7 +788,7 @@ app_update :: proc(state: ^App_State, mouse: win.Mouse, keyboard: win.Keyboard) 
 				{(state.window_size.x - end_time_clock_size.x) / 2, 28},
 				.Secondary,
 				formated_from_time(state.end_time),
-				multiply_alpha(COL_TEXT_SECONDARY, tween.value(state.end_time_clock_alpha_tween)),
+				theme[.Text_Secondary],
 			)
 		}
 		// Bottom buttons
@@ -853,9 +824,9 @@ app_update :: proc(state: ^App_State, mouse: win.Mouse, keyboard: win.Keyboard) 
 				) // TODO replace
 				background := animated_color_from_signal(
 					signal,
-					COL_ACCENT,
-					COL_ACCENT_HOVER,
-					COL_ACCENT_CLICK,
+					theme[.Accent],
+					theme[.Accent_Hover],
+					theme[.Accent_Click],
 					&state.pause_btn_color_tween,
 				)
 				if signal == .Click {
@@ -877,7 +848,7 @@ app_update :: proc(state: ^App_State, mouse: win.Mouse, keyboard: win.Keyboard) 
 							{0.5, 0.5},
 							.Header,
 							.Pause,
-							COL_BACKGROUND,
+							theme[.Background],
 						},
 					)
 				} else {
@@ -888,7 +859,7 @@ app_update :: proc(state: ^App_State, mouse: win.Mouse, keyboard: win.Keyboard) 
 							{0.45, 0.5},
 							.Header,
 							.Play,
-							COL_BACKGROUND,
+							theme[.Background],
 						},
 					)
 				}
@@ -899,7 +870,7 @@ app_update :: proc(state: ^App_State, mouse: win.Mouse, keyboard: win.Keyboard) 
 							pos = pause_button_center,
 							radius = BUTTONS_RADIUS + 2,
 							thickness = 2,
-							color = COL_BACKGROUND,
+							color = theme[.Background],
 						},
 					)
 					append_draw_command(
@@ -908,7 +879,7 @@ app_update :: proc(state: ^App_State, mouse: win.Mouse, keyboard: win.Keyboard) 
 							pos = pause_button_center,
 							radius = BUTTONS_RADIUS + 3,
 							thickness = 1.5,
-							color = COL_TEXT_PRIMARY,
+							color = theme[.Text_Primary],
 						},
 					)
 				}
@@ -933,25 +904,25 @@ app_update :: proc(state: ^App_State, mouse: win.Mouse, keyboard: win.Keyboard) 
 				opacity := tween.value(state.reset_button_alpha_tween)
 				outline := animated_color_from_signal(
 					signal,
-					COL_BTN_OUTLINE,
-					COL_BTN_OUTLINE_HOVER,
-					COL_BTN_OUTLINE_CLICK,
+					theme[.Button_Outline],
+					theme[.Button_Outline_Hover],
+					theme[.Button_Outline_Click],
 					&state.reset_btn_outl_tween,
 				)
 				outline = multiply_alpha(outline, opacity)
 				background := animated_color_from_signal(
 					signal,
-					COL_BTN_FILL,
-					COL_BTN_FILL_HOVER,
-					COL_BTN_FILL_CLICK,
+					theme[.Button_Fill],
+					theme[.Button_Fill_Hover],
+					theme[.Button_Fill_Click],
 					&state.reset_btn_fill_tween,
 				)
 				background = multiply_alpha(background, opacity)
 				icon := animated_color_from_signal(
 					signal,
-					COL_BTN_ICON,
-					COL_BTN_ICON_HOVER,
-					COL_BTN_ICON_CLICK,
+					theme[.Button_Icon],
+					theme[.Button_Icon_Hover],
+					theme[.Button_Icon_Click],
 					&state.reset_btn_icon_tween,
 				)
 				icon = multiply_alpha(icon, opacity)
@@ -983,7 +954,7 @@ app_update :: proc(state: ^App_State, mouse: win.Mouse, keyboard: win.Keyboard) 
 							pos = reset_button_center,
 							radius = BUTTONS_RADIUS + 2,
 							thickness = 2,
-							color = COL_BACKGROUND,
+							color = theme[.Background],
 						},
 					)
 					append_draw_command(
@@ -992,28 +963,11 @@ app_update :: proc(state: ^App_State, mouse: win.Mouse, keyboard: win.Keyboard) 
 							pos = reset_button_center,
 							radius = BUTTONS_RADIUS + 3,
 							thickness = 1.5,
-							color = COL_TEXT_PRIMARY,
+							color = theme[.Text_Primary],
 						},
 					)
 				}
 			}
-		}
-		// Chrome buttons
-		if false {
-			draw_chrome_button(
-				state,
-				{state.window_size.x - CHROME_BUTTON_WIDTH, 0},
-				.Close,
-				COL_BTN_CLOSE,
-				mouse,
-			)
-			draw_chrome_button(
-				state,
-				{state.window_size.x - CHROME_BUTTON_WIDTH * 2, 0},
-				.Minimize,
-				COL_BTN_MINIMIZE,
-				mouse,
-			)
 		}
 	}
 

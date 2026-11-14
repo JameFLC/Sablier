@@ -1,36 +1,155 @@
 package main
 
-COL_BACKGROUND :: Color{32, 32, 32, 255}
-COL_TRANSPARENT :: Color{}
+Theme_Key :: enum {
+    Background,
 
-COL_TEXT_PRIMARY :: Color{255, 255, 255, 255}
-COL_TEXT_SECONDARY :: Color{135, 135, 135, 255}
+    Text_Primary,
+    Text_Secondary,
 
-COL_ACCENT :: Color{255, 216, 145, 255}
-COL_ACCENT_HOVER :: Color{219, 186, 125, 255}
-COL_ACCENT_CLICK :: Color{184, 159, 113, 255}
+    Accent,
+    Accent_Hover,
+    Accent_Click,
 
-COL_PROGRESS :: Color{76, 76, 76, 255}
-COL_PROGRESS_INACTIVE :: Color{145, 145, 145, 255}
+    Progress,
+    Progress_Inactive,
 
-COL_BTN_FILL :: Color{59, 59, 59, 255}
-COL_BTN_FILL_HOVER :: Color{71, 71, 71, 255}
-COL_BTN_FILL_CLICK :: Color{58, 58, 58, 255}
+    Button_Fill,
+    Button_Fill_Hover,
+    Button_Fill_Click,
 
-COL_BTN_OUTLINE :: Color{68, 68, 68, 255}
-COL_BTN_OUTLINE_HOVER :: Color{87, 87, 87, 255}
-COL_BTN_OUTLINE_CLICK :: Color{67, 67, 67, 255}
+    Button_Outline,
+    Button_Outline_Hover,
+    Button_Outline_Click,
+        
+    Button_Icon,
+    Button_Icon_Hover,
+    Button_Icon_Click,
 
-COL_BTN_ICON :: Color{145, 145, 145, 255}
-COL_BTN_ICON_HOVER :: Color{161, 161, 161, 255}
-COL_BTN_ICON_CLICK :: Color{115, 115, 115, 255}
+    Gradient_Top,
+    Gradient_Bottom,
+    Sand_Color,
 
-COL_BTN_CLOSE ::  Color{196, 43, 28, 255}
-COL_BTN_MINIMIZE ::  Color{255, 255, 255, 15}
+    Edit_Background,
+    Edit_Outline,
+}
 
-COL_GRADIENT_TOP :: Color{255, 216, 145, 0}
-COL_GRADIENT_BOTTOM :: Color{255, 253, 218, 100}
+Theme :: [Theme_Key]Color
 
-COL_EDIT_BACKGROUND :: Color{27, 27, 27, 255}
-COL_EDIT_OUTLINE_1 :: Color{45, 45, 45, 255}
-COL_EDIT_OUTLINE_2 :: Color{45, 45, 45, 255}
+DARK_THEME :: Theme {
+    .Background           = Color{32, 32, 32, 255},
+
+    .Text_Primary         = Color{255, 255, 255, 255},
+    .Text_Secondary       = Color{255, 255, 255, 150},
+
+    .Accent               = Color{255, 216, 145, 255},
+    .Accent_Hover         = Color{219, 186, 125, 255},
+    .Accent_Click         = Color{184, 159, 113, 255},
+
+    .Progress             = Color{76, 76, 76, 255},
+    .Progress_Inactive    = Color{145, 145, 145, 255},
+
+    .Button_Fill          = Color{59, 59, 59, 255},
+    .Button_Fill_Hover    = Color{71, 71, 71, 255},
+    .Button_Fill_Click    = Color{58, 58, 58, 255},
+
+    .Button_Outline       = Color{68, 68, 68, 255},
+    .Button_Outline_Hover = Color{87, 87, 87, 255},
+    .Button_Outline_Click = Color{67, 67, 67, 255},
+
+    .Button_Icon          = Color{145, 145, 145, 255},
+    .Button_Icon_Hover    = Color{161, 161, 161, 255},
+    .Button_Icon_Click    = Color{115, 115, 115, 255},
+
+    .Gradient_Top         = Color{255, 216, 145, 0},
+    .Gradient_Bottom      = Color{255, 253, 218, 100},
+    .Sand_Color           = Color{55, 46, 31, 200},
+
+    .Edit_Background      = Color{0, 0, 0, 60},
+    .Edit_Outline         = Color{255, 255, 255, 40},
+}
+
+LIGHT_THEME :: Theme {
+    .Background           = Color{249, 249, 249, 255},
+
+    .Text_Primary         = Color{23, 23, 23, 255},
+    .Text_Secondary       = Color{92, 92, 92, 255},
+
+    .Accent               = Color{200, 146, 9, 255},
+    .Accent_Hover         = Color{180, 130, 4, 255},
+    .Accent_Click         = Color{161, 119, 12, 255},
+
+    .Progress             = Color{138, 138, 138, 255},
+    .Progress_Inactive    = Color{145, 145, 145, 255},
+
+    .Button_Fill          = Color{255, 255, 255, 255},
+    .Button_Fill_Hover    = Color{250, 250, 250, 255},
+    .Button_Fill_Click    = Color{237, 237, 237, 255},
+
+    .Button_Outline       = Color{212, 212, 212, 255},
+    .Button_Outline_Hover = Color{208, 208, 208, 255},
+    .Button_Outline_Click = Color{200, 200, 200, 255},
+
+    .Button_Icon          = Color{170, 170, 170, 255},
+    .Button_Icon_Hover    = Color{180, 180, 180, 255},
+    .Button_Icon_Click    = Color{180, 180, 180, 255},
+
+    .Gradient_Top         = Color{255, 216, 145, 0},
+    .Gradient_Bottom      = Color{200, 146, 9, 100},
+    .Sand_Color           = Color{180, 130, 4, 70},
+
+    .Edit_Background      = Color{255, 255, 255, 40},
+    .Edit_Outline         = Color{0, 0, 0, 25},
+}
+
+set_alpha :: proc(color: Color, a: u8) -> Color {
+	color := color
+	color.a = a
+	return color
+}
+
+multiply_alpha :: proc(color: Color, a: f32) -> Color {
+	color := color
+	color.a = u8((a * f32(color.a) / 255) * 255)
+	return color
+}
+
+lerp_colors :: proc (a, b: Color, t: $E) -> (x: Color) {
+	x.r = cast(u8)(f32(a.r) * (1 - t) + f32(b.r) * t)
+	x.g = cast(u8)(f32(a.g) * (1 - t) + f32(b.g) * t)
+	x.b = cast(u8)(f32(a.b) * (1 - t) + f32(b.b) * t)
+	x.a = cast(u8)(f32(a.a) * (1 - t) + f32(b.a) * t)
+	return
+}
+
+lerp_themes :: proc(a, b: Theme, t: f32) -> (result: Theme) {
+    for a_color, key in a {
+        b_color := b[key]
+        result[key] = lerp_colors(a_color, b_color, t)
+    }
+    return
+}
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
