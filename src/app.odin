@@ -5,6 +5,8 @@ import "core:math"
 import "core:time"
 import "tween"
 import "win"
+
+import "tracy"
 ////////////////////////////////////////////////////////////////////////////////
 //// Types
 
@@ -539,6 +541,7 @@ app_update :: proc(state: ^App_State, mouse: win.Mouse, keyboard: win.Keyboard) 
 
 	//// Easing animation
 	{
+		tracy.ZoneN("Tween")
 		use_accent_color := state.timer.running
 		tween.to(
 			&state.pause_progress_color_tween,
@@ -607,6 +610,7 @@ app_update :: proc(state: ^App_State, mouse: win.Mouse, keyboard: win.Keyboard) 
 
 	// Finished countdown background rendering
 	{
+		tracy.ZoneN("Finished Countdown")
 		time_ms := time_to_ms(time.now())
 		noise_texture_offset := Vec2 {
 			f32((time_ms / 160 * 4152) % 6789),
@@ -637,6 +641,7 @@ app_update :: proc(state: ^App_State, mouse: win.Mouse, keyboard: win.Keyboard) 
 	remaining := app_remaining_time(state)
 	// Timer
 	{
+		tracy.ZoneN("Timer")
 		TIMER_SIZE :: Vec2{160, 48}
 		TIMER_MIDDLE :: Vec2{160 / 2, 48 / 2}
 
@@ -675,6 +680,7 @@ app_update :: proc(state: ^App_State, mouse: win.Mouse, keyboard: win.Keyboard) 
 		timer_clock_size, timer_number_rect, timer_colon_rect := measure_clock_size(.Regular)
 		// Progress bar
 		{
+			tracy.ZoneN("Progress Bar")
 			progress_bar_alpha := tween.value(state.progress_bar_alpha_tween)
 			progress_bar_pos_y := timer_center.y + TIMER_MIDDLE.y
 			// Progress bar base
@@ -718,6 +724,7 @@ app_update :: proc(state: ^App_State, mouse: win.Mouse, keyboard: win.Keyboard) 
 		}
 		// Clock
 		{
+			tracy.ZoneN("Clock")
 			timer_origin := timer_center - timer_clock_size / 2
 			
 			// First pass for
@@ -791,6 +798,7 @@ app_update :: proc(state: ^App_State, mouse: win.Mouse, keyboard: win.Keyboard) 
 		}
 		// Top Clock - Duration
 		{
+			tracy.ZoneN("Top Clock")
 			top_clock_size, _, _ := measure_clock_size(.Header)
 			draw_command_clock(
 				state,
@@ -802,6 +810,7 @@ app_update :: proc(state: ^App_State, mouse: win.Mouse, keyboard: win.Keyboard) 
 		}
 		// End time Clock
 		{
+			tracy.ZoneN("End Time Clock")
 			end_time_clock_size, _, _ := measure_clock_size(.Secondary)
 			draw_command_clock(
 				state,
@@ -813,6 +822,7 @@ app_update :: proc(state: ^App_State, mouse: win.Mouse, keyboard: win.Keyboard) 
 		}
 		// Bottom buttons
 		{
+			tracy.ZoneN("Bottom Buttons")
 			// Distance between both button centers
 			BUTTONS_OFFSET_H :: 44
 			BUTTONS_RADIUS :: 14

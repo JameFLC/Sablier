@@ -13,6 +13,9 @@ import ma "vendor:miniaudio"
 
 import "win"
 
+TRACY_ENABLE :: #config(TRACY_ENABLE, false)
+import "tracy"
+
 g_atlas_texture: win.Texture_2D
 g_grain_texture: ^win.Texture_2D
 g_atlas_shader: ^d3d.IPixelShader
@@ -34,6 +37,15 @@ main :: proc() {
 			mem.tracking_allocator_destroy(&track)
 		}
 	}
+
+	tracy.SetThreadName("main");
+	// Profile heap allocations with Tracy for this context.
+	context.allocator = tracy.MakeProfiledAllocator(
+		self              = &tracy.ProfiledAllocatorData{},
+		callstack_size    = 5,
+		backing_allocator = context.allocator,
+	)
+
 	fmt.println("Starting ------------------------------")
 	state := make_app()
 	state.window_size = {300, 200}
@@ -127,6 +139,9 @@ main :: proc() {
 	thread.start(t)
 
 	update_loop :: proc(t: ^thread.Thread) {
+		tracy.SetThreadName("App");
+		tracy.ZoneN("App Loop")
+		
 		thread_data := transmute(^Thread_Data)(t.data)
 		window := thread_data.window
 		state := thread_data.state
@@ -134,6 +149,7 @@ main :: proc() {
 		should_quit := thread_data.should_quit
 		mutex := &thread_data.mutex
 		for {
+			defer tracy.FrameMark();
 			sync.mutex_lock(mutex)
 			quit_now := should_quit^
 			sync.mutex_unlock(mutex)
@@ -193,19 +209,29 @@ main :: proc() {
 
 	msg: win32.MSG
 	outer: for  {
+		tracy.ZoneN("Win Loop")
+		defer tracy.FrameMark();
+
 		sync.mutex_lock(&thread_data.mutex)
 		if should_quit do break
 		sync.mutex_unlock(&thread_data.mutex)
-		for win32.PeekMessageW(&msg, nil, 0, 0, win32.PM_REMOVE) {
-			switch msg.message {
-			case win32.WM_QUIT:
-				sync.mutex_lock(&thread_data.mutex)
-				should_quit = true
-				sync.mutex_unlock(&thread_data.mutex)
-				break outer
+
+		{
+			tracy.ZoneN("Peek Messages")
+			for win32.PeekMessageW(&msg, nil, 0, 0, win32.PM_REMOVE) {
+				switch msg.message {
+				case win32.WM_QUIT:
+					sync.mutex_lock(&thread_data.mutex)
+					should_quit = true
+					sync.mutex_unlock(&thread_data.mutex)
+					break outer
+				}
+				win32.TranslateMessage(&msg)
+				win32.DispatchMessageW(&msg)
 			}
-			win32.TranslateMessage(&msg)
-			win32.DispatchMessageW(&msg)
+		}
+		{
+			tracy.ZoneN("Message Wait")
 			win32.WaitMessage()
 		}
 	}
@@ -222,6 +248,7 @@ update :: proc(
 	mouse: win.Mouse,
 	keyboard: win.Keyboard,
 ) {
+	tracy.ZoneN("Update")
 	////////////////////////////////////////////////////////////////////////////////
 	//// User inputs
 	mouse_pos := mouse.pos
@@ -266,13 +293,15 @@ update :: proc(
 	rgba_from_color :: proc(color: Color) -> win.RGBA {
 		return {f32(color.r) / 255, f32(color.g) / 255, f32(color.b) / 255, f32(color.a) / 255}
 	}
-
+	ctx := tracy.ZoneBeginN("Clear Render Target View")
 	renderer.ctx->ClearRenderTargetView(renderer.dcomp_rtv, &{})
 	renderer.ctx->ClearRenderTargetView(renderer.render_target.msaa_rtv, &{})
 
 	renderer.ctx->OMSetRenderTargets(1, &renderer.render_target.msaa_rtv, nil)
 	renderer.ctx->ClearRenderTargetView(renderer.render_target.msaa_rtv, &{})
+	tracy.ZoneEnd(ctx)
 
+	ctx = tracy.ZoneBeginN("Draw Commands")
 	for draw_command in state.draw_commands {
 		switch c in draw_command {
 		case Circle_Command:
@@ -350,21 +379,17 @@ update :: proc(
 		}
 	}
 
-	// debug_mouse(renderer, mouse)
+	tracy.ZoneEnd(ctx)
 
+	{
+		tracy.ZoneN("Resolve and Present")
+		renderer.ctx->OMSetRenderTargets(1, &renderer.dcomp_rtv, nil)
+		renderer.ctx->ClearRenderTargetView(renderer.dcomp_rtv, &{})
 
-	renderer.ctx->OMSetRenderTargets(1, &renderer.dcomp_rtv, nil)
-	renderer.ctx->ClearRenderTargetView(renderer.dcomp_rtv, &{})
-
-	// Resolves the main render target to the ccomp rtv
-	win.resolve_render_target(renderer, &renderer.render_target)
-
-	base_size := renderer.size
-
-	msaa_tex_desk: d3d.TEXTURE2D_DESC
-	renderer.render_target.msaa_tex->GetDesc(&msaa_tex_desk)
-
-	renderer.swap_chain->Present(1, {})
+		// Resolves the main render target to the ccomp rtv
+		win.resolve_render_target(renderer, &renderer.render_target)
+		renderer.swap_chain->Present(1, {})
+	}
 }
 
 debug_mouse :: proc(renderer: ^win.Renderer, mouse: win.Mouse) {

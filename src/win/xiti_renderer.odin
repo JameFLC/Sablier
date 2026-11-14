@@ -6,6 +6,8 @@ import dxgi "vendor:directx/dxgi"
 
 import "core:math"
 
+import "../tracy"
+
 RGBA :: [4]f32
 
 draw_rectangle :: proc(renderer: ^Renderer, pos, size: Vec2, color: RGBA) {
@@ -13,6 +15,7 @@ draw_rectangle :: proc(renderer: ^Renderer, pos, size: Vec2, color: RGBA) {
 }
 
 draw_gradient :: proc(renderer: ^Renderer, pos, size: Vec2, top_color, bottom_color: RGBA) {
+	tracy.ZoneN("Gradient")
 	Pipeline :: struct {
 		vertex_shader: ^d3d.IVertexShader,
 		pixel_shader:  ^d3d.IPixelShader,
@@ -117,6 +120,7 @@ draw_gradient :: proc(renderer: ^Renderer, pos, size: Vec2, top_color, bottom_co
 	mapped: d3d.MAPPED_SUBRESOURCE
 	hr := renderer.ctx->Map(pipeline.vertex_buffer, 0, .WRITE_DISCARD, {}, &mapped)
 	{
+		tracy.ZoneN("DX Memory Mapping")
 		assert(win.SUCCEEDED(hr))
 		src := (cast([^]u8)raw_data(vertices[:]))[:size_of(vertices)]
 		dst := (cast([^]u8)mapped.pData)[:size_of(vertices)]
@@ -147,6 +151,7 @@ draw_texture :: proc(
 	color: RGBA = {1, 1, 1, 1},
 	custom_pixel_shader: ^d3d.IPixelShader = nil,
 ) {
+	tracy.ZoneN("Texture")
 	Pipeline :: struct {
 		vertex_shader:        ^d3d.IVertexShader,
 		default_pixel_shader: ^d3d.IPixelShader,
@@ -280,6 +285,7 @@ draw_texture :: proc(
 	mapped: d3d.MAPPED_SUBRESOURCE
 	hr := renderer.ctx->Map(pipeline.vertex_buffer, 0, .WRITE_DISCARD, {}, &mapped)
 	{
+		tracy.ZoneN("DX Memory Mapping")
 		assert(win.SUCCEEDED(hr))
 		src := (cast([^]u8)raw_data(vertices[:]))[:size_of(vertices)]
 		dst := (cast([^]u8)mapped.pData)[:size_of(vertices)]
@@ -289,19 +295,24 @@ draw_texture :: proc(
 
 	stride: u32 = INPUT_LAYOUT_SIZE
 	offset: u32 = 0
-
-	renderer.ctx->OMSetBlendState(pipeline.blend_state, nil, 0xFFFFFFFF)
-	renderer.ctx->IASetInputLayout(pipeline.input_layout)
-	renderer.ctx->IASetVertexBuffers(0, 1, &pipeline.vertex_buffer, &stride, &offset)
-	renderer.ctx->IASetPrimitiveTopology(.TRIANGLELIST)
-	renderer.ctx->VSSetShader(pipeline.vertex_shader, nil, 0)
-	pixel_shader :=
+	{
+		tracy.ZoneN("Render Setup")
+		renderer.ctx->OMSetBlendState(pipeline.blend_state, nil, 0xFFFFFFFF)
+		renderer.ctx->IASetInputLayout(pipeline.input_layout)
+		renderer.ctx->IASetVertexBuffers(0, 1, &pipeline.vertex_buffer, &stride, &offset)
+		renderer.ctx->IASetPrimitiveTopology(.TRIANGLELIST)
+		renderer.ctx->VSSetShader(pipeline.vertex_shader, nil, 0)
+		pixel_shader :=
 		pipeline.default_pixel_shader if custom_pixel_shader == nil else custom_pixel_shader
-	renderer.ctx->PSSetShader(pixel_shader, nil, 0)
-	renderer.ctx->PSSetShaderResources(0, 1, &texture.shader_resource_view)
-	renderer.ctx->PSSetSamplers(0, 1, &pipeline.sampler_state)
-	recalculate_viewport(renderer)
-	renderer.ctx->Draw(VERTEX_COUNT, 0)
+		renderer.ctx->PSSetShader(pixel_shader, nil, 0)
+		renderer.ctx->PSSetShaderResources(0, 1, &texture.shader_resource_view)
+		renderer.ctx->PSSetSamplers(0, 1, &pipeline.sampler_state)
+		recalculate_viewport(renderer)
+		{
+			tracy.ZoneN("Render Draw")
+			renderer.ctx->Draw(VERTEX_COUNT, 0)
+		}
+	}
 }
 
 Simple_Vertex :: struct #packed {
@@ -326,6 +337,7 @@ draw_rounded_rectangle :: proc(
 	radius: f32,
 	color: RGBA = {1, 1, 1, 1},
 ) {
+	tracy.ZoneN("Rounded Rectangle")
 	payload: Simple_Vertex_Payload
 	to_clip_space :: proc(screen_size, pos: Vec2) -> Vec2 {
 		return {
@@ -408,6 +420,7 @@ draw_rounded_rectangle_ring :: proc(
 	thickness: f32,
 	color: RGBA = {1, 1, 1, 1},
 ) {
+	tracy.ZoneN("Rounded Rectangle Ring")
 	payload: Simple_Vertex_Payload
 	to_clip_space :: proc(screen_size, pos: Vec2) -> Vec2 {
 		return {
@@ -480,6 +493,7 @@ draw_rounded_rectangle_ring :: proc(
 
 
 draw_simple_vertex_payload :: proc(renderer: ^Renderer, payload: Simple_Vertex_Payload) {
+	tracy.ZoneN("Simple Vertex Payload")
 	payload := payload
 	Pipeline :: struct {
 		vertex_shader: ^d3d.IVertexShader,
@@ -588,6 +602,7 @@ draw_simple_vertex_payload :: proc(renderer: ^Renderer, payload: Simple_Vertex_P
 	mapped: d3d.MAPPED_SUBRESOURCE
 	hr := renderer.ctx->Map(pipeline.vertex_buffer, 0, .WRITE_DISCARD, {}, &mapped)
 	{
+		tracy.ZoneN("DX Memory Mapping")
 		assert(win.SUCCEEDED(hr))
 		src := payload.vertices[:]
 		dst := (cast([^]Simple_Vertex)mapped.pData)[:len(payload.vertices)]
@@ -596,6 +611,7 @@ draw_simple_vertex_payload :: proc(renderer: ^Renderer, payload: Simple_Vertex_P
 	renderer.ctx->Unmap(pipeline.vertex_buffer, 0)
 	hr = renderer.ctx->Map(pipeline.index_buffer, 0, .WRITE_DISCARD, {}, &mapped)
 	{
+		tracy.ZoneN("DX Memory Mapping")
 		assert(win.SUCCEEDED(hr))
 		src := payload.indices[:]
 		dst := (cast([^]u32)mapped.pData)[:len(payload.indices)]

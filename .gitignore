@@ -17,6 +17,8 @@ Desktop.ini
 *.exp
 *.lib
 
+!src/tracy/*.lib
+
 # Temporary files
 *.tmp
 *.log
