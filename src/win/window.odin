@@ -286,17 +286,22 @@ window_proc :: proc "stdcall" (
 		ps: win32.PAINTSTRUCT
 		win32.BeginPaint(hwnd, &ps)
 		{
-			// render(window)
 		}
 		win32.EndPaint(hwnd, &ps)
 
 	case win32.WM_SIZE:
 		width, height := client_size(window.hwnd)
 		resize_renderer(window.renderer, {width, height})
-	// render(window)
 
 	case win32.WM_DESTROY:
 		win32.PostQuitMessage(0)
+
+	case win32.WM_DPICHANGED:
+		dpi := win32.HIWORD(w_param)
+		window_size := window.renderer.size
+		rect := win32.RECT {0, 0, i32(window_size.x), i32(window_size.y)}
+		win32.AdjustWindowRectExForDpi(&rect, win32.WS_OVERLAPPEDWINDOW, false, 0, u32(dpi))
+		win32.SetWindowPos(window.hwnd, nil, 0, 0, rect.right - rect.left, rect.bottom - rect.top, win32.SWP_NOMOVE | win32.SWP_NOZORDER)
 
 	case:
 		return win32.DefWindowProcW(hwnd, msg, w_param, l_param)
