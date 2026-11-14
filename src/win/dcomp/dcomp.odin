@@ -14,7 +14,7 @@
 // C++ overloads (e.g. `SetOffsetX(float)` / `SetOffsetX(IDCompositionAnimation*)`)
 // are disambiguated with a suffix. THE VTABLE ORDER IS THE ABI -- do not reorder
 // fields, and add new methods only at the end of the derived vtable.
-package dcmop
+package dcomp
 
 import "vendor:directx/dxgi"
 import win32 "core:sys/windows"
