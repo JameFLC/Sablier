@@ -186,6 +186,7 @@ main :: proc() {
 			win.set_key(&window.mouse.button_right, win.is_key_down(hwnd, win32.VK_RBUTTON))
 
 			state.system_theme = window.theme // TODO: This is not thread safe
+			state.window_backdrop = window.backdrop // TODO: This is not thread safe
 			update(state, window.renderer, window.mouse, window.keyboard)
 
 			win.set_window_on_top(window.hwnd, state.mode == .Over)

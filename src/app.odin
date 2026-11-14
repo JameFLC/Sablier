@@ -189,7 +189,8 @@ App_State :: struct {
 	draw_commands:               [dynamic; 50]Draw_Command,
 	window_size:                 Vec2,
 	theme:                       Theme,
-	system_theme:                win.Theme
+	system_theme:                win.Theme,
+	window_backdrop:             win.Backdrop,
 }
 
 ////////////////////////////////////////////////////////////////////////////////
@@ -578,6 +579,16 @@ app_update :: proc(state: ^App_State, mouse: win.Mouse, keyboard: win.Keyboard) 
 
 	// Reset the rendering
 	clear(&state.draw_commands)
+
+	if state.window_backdrop == .Auto || state.window_backdrop == .None {
+		append_draw_command(state, 
+		Rectangle_Command{
+			pos = {},
+			size = state.window_size,
+			corner = 0,
+			color = theme[.Background]
+		})
+	}
 
 	// Finished countdown background rendering
 	{
