@@ -255,6 +255,7 @@ main :: proc() {
 			}
 		}
 		{
+			free_all(context.temp_allocator)
 			tracy.ZoneN("Message Wait")
 			win32.WaitMessage()
 		}
@@ -264,7 +265,7 @@ main :: proc() {
 	thread.destroy(t)
 
 	fmt.println("End of program-------------------------")
-	free_all(context.temp_allocator)
+
 }
 update :: proc(
 	state: ^App_State,

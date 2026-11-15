@@ -244,10 +244,10 @@ window_proc :: proc "stdcall" (
 		}
 
 		if w_param == win32.VK_END {
-			new_titlebar := TitleBar.Normal if window.titlebar == .Custom else TitleBar.Custom
-			set_custom_title_bar(window, new_titlebar)
+			// new_titlebar := TitleBar.Normal if window.titlebar == .Custom else TitleBar.Custom
+			// set_custom_title_bar(window, new_titlebar)
 
-			recalculate_size(hwnd)
+			// recalculate_size(hwnd)
 		}
 	case win32.WM_SETTINGCHANGE:
 		if window.theme == .System {

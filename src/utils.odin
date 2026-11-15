@@ -12,8 +12,7 @@ time_to_ms :: proc(t: time.Time) -> i64 {
     return t._nsec / 1_000_000
 }
 
-lerp_f32 :: proc (a, b: f32, t: $E) -> (x: f32) {return a * (1 - t) + b * t}
-
+lerp_f32 :: proc (a, b, t: f32) -> (x: f32) {return a * (1 - t) + b * t}
 
 animated_color_from_signal :: proc(
 	signal: Signal,

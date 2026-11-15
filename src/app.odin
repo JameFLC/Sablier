@@ -167,7 +167,6 @@ App_State :: struct {
 	focus_command:               Focus_Command,  // Focus command to take into account on the next udpate cycle
 	focus_visibility_command:    bool,           // Visibility to take into account on the nest update cycle
 	number_command:              Number_Command, // Clock input command to take into account on the next update cycle
-	// TODO: It would be nice to be able to save presets with something like shift+[1..0] and set the presets with alt+[1..0]
 
 	// Animation state
 	theme_tween:                 tween.Tween, // Handles the transition between light and dark theme
@@ -442,16 +441,16 @@ rectangle_button_signal :: proc(
 make_app :: proc() -> (state: App_State) {
 	app_set_focus(&state, .Edit_H1, true)
 
-	state.theme_tween = tween.make() // TODO: Set the value based on the system theme while starting
-	state.pause_progress_color_tween = tween.make()
+	state.theme_tween                 = tween.make() // TODO: Set the value based on the system theme while starting
+	state.pause_progress_color_tween  = tween.make()
 	state.over_background_alpha_tween = tween.make()
-	state.timer_transform_tween = tween.make()
-	state.edit_box_alpha_tween = tween.make(1)
-	state.edit_cursor_alpha_tween = tween.make(0.40)
+	state.timer_transform_tween       = tween.make()
+	state.edit_box_alpha_tween        = tween.make(1)
+	state.edit_cursor_alpha_tween     = tween.make(0.40)
 
-	state.progress_bar_alpha_tween = tween.make()
-	state.button_centering_tween = tween.make(1)
-	state.reset_button_alpha_tween = tween.make()
+	state.progress_bar_alpha_tween    = tween.make()
+	state.button_centering_tween      = tween.make(1)
+	state.reset_button_alpha_tween    = tween.make()
 
 	return
 }
@@ -462,12 +461,12 @@ app_update :: proc(state: ^App_State, mouse: win.Mouse, keyboard: win.Keyboard, 
 	// Keyboard
 	shift := .Down in keyboard[.Shift]
 	ctrl := .Down in keyboard[.Ctrl]
-	if .Click in keyboard[.R] do app_reset(state)
-	if .Click in keyboard[.Tab] do app_set_focus(state, .Previous if shift else .Next, true)
-	if .Click in keyboard[.Right] do app_set_focus(state, .Next, true)
-	if .Click in keyboard[.Left] do app_set_focus(state, .Previous, true)
-	if mouse.button_left == {.Click} do app_set_focus(state, .Current, false)
-	if .Click in keyboard[.Space] do app_timer_toggle(state)
+	if .Click in keyboard[.R]      do app_reset(state)
+	if .Click in keyboard[.Tab]    do app_set_focus(state, .Previous if shift else .Next, true)
+	if .Click in keyboard[.Right]  do app_set_focus(state, .Next, true)
+	if .Click in keyboard[.Left]   do app_set_focus(state, .Previous, true)
+	if .Click in mouse.button_left do app_set_focus(state, .Current, false)
+	if .Click in keyboard[.Space]  do app_timer_toggle(state)
 	if .Click in keyboard[.Enter] {
 		if app_user_focusing_edit_box(state) {
 			app_timer_play(state)

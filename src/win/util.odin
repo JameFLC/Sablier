@@ -16,7 +16,6 @@ BOOL :: win32.BOOL
 RECT :: win32.RECT
 POINT :: win32.POINT
 
-
 SUCCEEDED :: #force_inline proc "contextless" (hr: HRESULT) -> bool {
 	return i32(hr) >= 0
 }
