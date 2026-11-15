@@ -122,8 +122,6 @@ window_proc :: proc "stdcall" (
 		cs := cast(^win32.CREATESTRUCTW)uintptr(l_param)
 		window = cast(^Window)cs.lpCreateParams
 		window.hwnd = hwnd
-		window.backdrop = .Mica
-		window.theme = .Dark
 		win32.SetWindowLongPtrW(hwnd, win32.GWLP_USERDATA, cast(win32.LONG_PTR)uintptr(window))
 		return 1
 
@@ -240,7 +238,7 @@ window_proc :: proc "stdcall" (
 			case .Acrylic:
 				window.backdrop = .Tabbed
 			case .Tabbed:
-				window.backdrop = .Auto
+				window.backdrop = .None
 			}
 			apply_backdrop(window)
 		}

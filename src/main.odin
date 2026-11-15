@@ -1,5 +1,6 @@
 package main
 
+import "core:path/filepath"
 import "core:sync"
 import "core:thread"
 import "base:runtime"
@@ -19,6 +20,8 @@ import "tracy"
 g_atlas_texture: win.Texture_2D
 g_grain_texture: ^win.Texture_2D
 g_atlas_shader: ^d3d.IPixelShader
+
+g_settings : Settings
 
 main :: proc() {
 	when ODIN_DEBUG {
@@ -49,6 +52,11 @@ main :: proc() {
 	state := make_app()
 	state.window_size = {300, 200}
 
+	g_settings, _ := load_settings()
+	save_settings(g_settings)
+
+	free_all(context.temp_allocator)
+
 	instance := win32.HINSTANCE(win32.GetModuleHandleW(nil))
 	window, window_creation_success := win.window_make(
 		instance,
@@ -56,6 +64,9 @@ main :: proc() {
 		i32(state.window_size.x),
 		i32(state.window_size.y + 32),
 		{.NoResize},
+		.Normal,
+		g_settings.theme,
+		g_settings.backdrop,
 	)
 	assert(window_creation_success)
 	win32.ShowWindow(window.hwnd, win32.SW_SHOW)
@@ -139,6 +150,7 @@ main :: proc() {
 		should_quit := thread_data.should_quit
 		mutex := &thread_data.mutex
 		for {
+			defer free_all(context.temp_allocator)
 			defer tracy.FrameMark();
 			sync.mutex_lock(mutex)
 			quit_now := should_quit^
@@ -185,9 +197,29 @@ main :: proc() {
 			win.set_key(&window.mouse.button_left, win.is_key_down(hwnd, win32.VK_LBUTTON))
 			win.set_key(&window.mouse.button_right, win.is_key_down(hwnd, win32.VK_RBUTTON))
 
-			state.system_theme = window.theme // TODO: This is not thread safe
-			state.window_backdrop = window.backdrop // TODO: This is not thread safe
-			update(state, window.renderer, window.mouse, window.keyboard)
+			theme_changed : bool
+			if g_settings.theme != window.theme {
+				g_settings.theme = window.theme
+
+				state.window_theme = window.theme // TODO: This is not thread safe
+				state.effective_theme = window.theme // TODO: This is not thread safe
+				theme_changed = true
+			}
+
+			if state.window_theme == .System {
+				state.effective_theme = .Dark if win.is_system_dark_mode(window.hwnd) else .Light;
+			}
+
+			backdrop_changed : bool
+			if g_settings.backdrop != window.backdrop {
+				state.window_backdrop = window.backdrop // TODO: This is not thread safe
+				g_settings.backdrop = state.window_backdrop
+				backdrop_changed = true
+			}
+
+			if theme_changed || backdrop_changed do save_settings(g_settings)
+
+			update(state, window.renderer, window.mouse, window.keyboard, theme_changed)
 
 			win.set_window_on_top(window.hwnd, state.mode == .Over)
 
@@ -239,6 +271,7 @@ update :: proc(
 	renderer: ^win.Renderer,
 	mouse: win.Mouse,
 	keyboard: win.Keyboard,
+	theme_changed: bool
 ) {
 	tracy.ZoneN("Update")
 	////////////////////////////////////////////////////////////////////////////////
@@ -270,22 +303,16 @@ update :: proc(
 	// - customization guide
 
 	// TODO: At some point it could be nice to have something like a settings.ini/json to do customization
-	// - Accent color ??
-	// - Key binding ??
-	// - Animation settings ??
 	// - Time presets
 	//   - Ctrl+Shift+[1:9] to save the currently entered time
 	//   - Ctrl/Alt+[1:9] to set the current time to the saved one
-	// - Theme color and backdrops
-	//   - Will need better color handling
-	//   - Would probably need to dispay some icons to not get lost
-	
+
 	// TODO: Make sure that the app does not break completly when it goes on a differnt scalling screen
 	// TODO: Monitor and decrease cpu/gpu usage
 	// TODO: Make sure it works with numpad and azerty
 	// TODO: Handle key up down to increase decrease numbers in the edit box
 
-	app_update(state, mouse, keyboard)
+	app_update(state, mouse, keyboard, theme_changed)
 
 	rgba_from_color :: proc(color: Color) -> win.RGBA {
 		return {f32(color.r) / 255, f32(color.g) / 255, f32(color.b) / 255, f32(color.a) / 255}

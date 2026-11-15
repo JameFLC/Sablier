@@ -171,6 +171,7 @@ App_State :: struct {
 
 	// Animation state
 	theme_tween:                 tween.Tween, // Handles the transition between light and dark theme
+	theme_icon_tween:            tween.Tween, // Handles the visibility of the theme icon
 	pause_progress_color_tween:  tween.Tween, // Handles the progress bar color when the timer is running or paused
 	over_background_alpha_tween: tween.Tween, // Handles the visibility of the animated gradient background when the timer is finished
 	timer_transform_tween:       tween.Tween, // Handles the position of the main clock / edit box
@@ -189,7 +190,8 @@ App_State :: struct {
 	draw_commands:               [dynamic; 50]Draw_Command,
 	window_size:                 Vec2,
 	theme:                       Theme,
-	system_theme:                win.Theme,
+	window_theme:                win.Theme,
+	effective_theme:             win.Theme,
 	window_backdrop:             win.Backdrop,
 }
 
@@ -455,7 +457,7 @@ make_app :: proc() -> (state: App_State) {
 }
 
 // Update the internal of the app state
-app_update :: proc(state: ^App_State, mouse: win.Mouse, keyboard: win.Keyboard) {
+app_update :: proc(state: ^App_State, mouse: win.Mouse, keyboard: win.Keyboard, theme_changed: bool) {
 	tracy.ZoneN("App Update")
 	// Keyboard
 	shift := .Down in keyboard[.Shift]
@@ -507,16 +509,22 @@ app_update :: proc(state: ^App_State, mouse: win.Mouse, keyboard: win.Keyboard) 
 
 	app_update_end_time(state)
 
-	state.theme = LIGHT_THEME if state.system_theme == .Light else DARK_THEME // TODO: This should work with auto to, not the case right now
+
+	
 
 	//// Easing animation
 	{
 		tracy.ZoneN("Tween")
 		tween.to(
 			&state.theme_tween,
-			1 if state.system_theme == .Light else 0,
+			1 if state.effective_theme == .Light else 0,
 			.Linear,
 			200 * MILLISECOND,
+		)
+		tween.to(&state.theme_icon_tween,
+			1 if theme_changed else 0,
+			.Quadratic_Out,
+			0 if theme_changed else 1000 * MILLISECOND
 		)
 		use_accent_color := state.timer.running
 		tween.to(
@@ -595,8 +603,8 @@ app_update :: proc(state: ^App_State, mouse: win.Mouse, keyboard: win.Keyboard) 
 		tracy.ZoneN("Finished Countdown")
 		time_ms := time_to_ms(time.now())
 		noise_texture_offset := Vec2 {
-			f32((time_ms / 150 * 4152) % 6789),
-			f32((time_ms / 150 * 4152) % 6789),
+			f32((time_ms / 100 * 4152) % 6789),
+			f32((time_ms / 100 * 4152) % 6789),
 		}
 		background_alpha := tween.value(state.over_background_alpha_tween)
 		append_draw_command(
@@ -980,6 +988,31 @@ app_update :: proc(state: ^App_State, mouse: win.Mouse, keyboard: win.Keyboard) 
 				}
 			}
 		}
+	}
+	// Theme changed icon
+	{
+		control_key_from_theme :: proc (theme: win.Theme) -> (key: Control_Key) {
+			switch theme {
+				case .System: 
+					key = .System
+				case .Light:
+					key = .Light
+				case .Dark:
+					key = .Dark
+			}
+			return
+		}
+	
+		append_draw_command(
+			state,
+			Atlas_Command {
+				pos = {8, 4},
+				align = {0.0, 0.0},
+				font_size = .Header,
+				key = control_key_from_theme(state.window_theme),
+				color = multiply_alpha(theme[.Text_Primary], tween.value(state.theme_icon_tween)),
+			},
+		)
 	}
 
 	// After the update, now update the state of the app
