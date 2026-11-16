@@ -42,12 +42,19 @@ make_renderer :: proc(window: ^Window, size: Vec2i) -> (renderer: ^Renderer, suc
 	if size.y % 2 != 0 do size.y += 1
 	renderer.size = size
 
+	creation_flags : d3d.CREATE_DEVICE_FLAGS
+	when ODIN_DEBUG {
+		creation_flags = {d3d.CREATE_DEVICE_FLAG.BGRA_SUPPORT, d3d.CREATE_DEVICE_FLAG.DEBUG}
+	} else {
+		creation_flags = {d3d.CREATE_DEVICE_FLAG.BGRA_SUPPORT}
+	}
+
 	if FAILED(
 		d3d.CreateDevice(
 			nil,
 			d3d.DRIVER_TYPE.HARDWARE,
 			nil,
-			{d3d.CREATE_DEVICE_FLAG.BGRA_SUPPORT, d3d.CREATE_DEVICE_FLAG.DEBUG},
+			creation_flags,
 			nil,
 			0,
 			d3d.SDK_VERSION,
