@@ -197,8 +197,9 @@ App_State :: struct {
 ////////////////////////////////////////////////////////////////////////////////
 //// Timer procedures
 
-app_timer_set_duration :: proc(state: ^App_State, duration: time.Duration) {
+app_timer_set_duration :: proc(state: ^App_State, duration: time.Duration, focus_play_button: bool = false) {
 	state.duration = duration
+	if focus_play_button do app_set_focus(state, .Play, true)
 }
 
 app_timer_reset :: proc(state: ^App_State) {
@@ -1079,6 +1080,5 @@ app_reset :: proc(state: ^App_State) {
 	app_timer_reset(state)
 	app_timer_set_duration(state, 0)
 	state.mode = .Edit
-	// app_set_focus(state, .Edit_H1, true) // We want to focus the time edit or
 	app_set_focus(state, .Edit_H1, true) // We want to focus the time edit or
 }

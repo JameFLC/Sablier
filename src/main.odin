@@ -22,6 +22,7 @@ g_grain_texture: ^win.Texture_2D
 g_atlas_shader: ^d3d.IPixelShader
 
 g_settings : Settings
+g_presets : Presets
 
 main :: proc() {
 	when ODIN_DEBUG {
@@ -48,12 +49,15 @@ main :: proc() {
 		backing_allocator = context.allocator,
 	)
 
+	g_settings, _ = load_settings()
+	save_settings(g_settings)
+	g_presets, _ = load_presets()
+	save_presets(g_presets)
+
 	fmt.println("Starting ------------------------------")
 	state := make_app()
 	state.window_size = {300, 200}
 
-	g_settings, _ := load_settings()
-	save_settings(g_settings)
 
 	free_all(context.temp_allocator)
 
@@ -173,26 +177,31 @@ main :: proc() {
 			win.set_key(&window.keyboard[.Back],  win.is_key_down(hwnd, win32.VK_BACK))
 
 			is_zero_down  := win.is_key_down(hwnd, win32.VK_0) || win.is_key_down(hwnd, win32.VK_NUMPAD0)
-			win.set_key(&window.keyboard[.Zero], is_zero_down)
+			win.set_key(&window.keyboard[.Zero],  is_zero_down)
 			is_one_down   := win.is_key_down(hwnd, win32.VK_1) || win.is_key_down(hwnd, win32.VK_NUMPAD1)
-			win.set_key(&window.keyboard[.One], is_one_down)
+			win.set_key(&window.keyboard[.One],   is_one_down)
 			is_two_down   := win.is_key_down(hwnd, win32.VK_2) || win.is_key_down(hwnd, win32.VK_NUMPAD2)
-			win.set_key(&window.keyboard[.Two], is_two_down)
+			win.set_key(&window.keyboard[.Two],   is_two_down)
 			is_three_down := win.is_key_down(hwnd, win32.VK_3) || win.is_key_down(hwnd, win32.VK_NUMPAD3)
 			win.set_key(&window.keyboard[.Three], is_three_down)
 			is_four_down  := win.is_key_down(hwnd, win32.VK_4) || win.is_key_down(hwnd, win32.VK_NUMPAD4)
-			win.set_key(&window.keyboard[.Four], is_four_down)
+			win.set_key(&window.keyboard[.Four],  is_four_down)
 			is_five_down  := win.is_key_down(hwnd, win32.VK_5) || win.is_key_down(hwnd, win32.VK_NUMPAD5)
-			win.set_key(&window.keyboard[.Five], is_five_down)
+			win.set_key(&window.keyboard[.Five],  is_five_down)
 			is_six_down   := win.is_key_down(hwnd, win32.VK_6) || win.is_key_down(hwnd, win32.VK_NUMPAD6)
-			win.set_key(&window.keyboard[.Six], is_six_down)
+			win.set_key(&window.keyboard[.Six],   is_six_down)
 			is_seven_down := win.is_key_down(hwnd, win32.VK_7) || win.is_key_down(hwnd, win32.VK_NUMPAD7)
 			win.set_key(&window.keyboard[.Seven], is_seven_down)
 			is_eight_down := win.is_key_down(hwnd, win32.VK_8) || win.is_key_down(hwnd, win32.VK_NUMPAD8)
 			win.set_key(&window.keyboard[.Eight], is_eight_down)
 			is_nine_down  := win.is_key_down(hwnd, win32.VK_9) || win.is_key_down(hwnd, win32.VK_NUMPAD9)
-			win.set_key(&window.keyboard[.Nine], is_nine_down)
+			win.set_key(&window.keyboard[.Nine],  is_nine_down)
 
+			win.set_key(&window.keyboard[.F1],  win.is_key_down(hwnd, win32.VK_F1))
+			win.set_key(&window.keyboard[.F2],  win.is_key_down(hwnd, win32.VK_F2))
+			win.set_key(&window.keyboard[.F3],  win.is_key_down(hwnd, win32.VK_F3))
+			win.set_key(&window.keyboard[.F4],  win.is_key_down(hwnd, win32.VK_F4))
+			
 			window.mouse.pos = win.mouse_position(window^)
 			win.set_key(&window.mouse.button_left, win.is_key_down(hwnd, win32.VK_LBUTTON))
 			win.set_key(&window.mouse.button_right, win.is_key_down(hwnd, win32.VK_RBUTTON))
@@ -201,10 +210,10 @@ main :: proc() {
 			if g_settings.theme != window.theme {
 				g_settings.theme = window.theme
 
-				state.window_theme = window.theme // TODO: This is not thread safe
-				state.effective_theme = window.theme // TODO: This is not thread safe
 				theme_changed = true
 			}
+			state.window_theme = window.theme // TODO: This is not thread safe
+			state.effective_theme = window.theme // TODO: This is not thread safe
 
 			if state.window_theme == .System {
 				state.effective_theme = .Dark if win.is_system_dark_mode(window.hwnd) else .Light;
@@ -212,10 +221,10 @@ main :: proc() {
 
 			backdrop_changed : bool
 			if g_settings.backdrop != window.backdrop {
-				state.window_backdrop = window.backdrop // TODO: This is not thread safe
-				g_settings.backdrop = state.window_backdrop
+				g_settings.backdrop = window.backdrop
 				backdrop_changed = true
 			}
+			state.window_backdrop = window.backdrop // TODO: This is not thread safe
 
 			if theme_changed || backdrop_changed do save_settings(g_settings)
 
@@ -303,15 +312,43 @@ update :: proc(
 	// - key_bindings
 	// - customization guide
 
-	// TODO: At some point it could be nice to have something like a settings.ini/json to do customization
-	// - Time presets
-	//   - Ctrl+Shift+[1:9] to save the currently entered time
-	//   - Ctrl/Alt+[1:9] to set the current time to the saved one
-
-	// TODO: Make sure that the app does not break completly when it goes on a differnt scalling screen
-	// TODO: Monitor and decrease cpu/gpu usage
 	// TODO: Make sure it works with numpad and azerty
 	// TODO: Handle key up down to increase decrease numbers in the edit box
+	// TODO: Fix the app from trying to access network by default (It looks to be tracy related)
+
+	// Preset handling
+	if state.mode == .Edit {
+		is_shift_down := .Down in keyboard[.Shift]
+
+		if is_shift_down {
+			// Save current duration
+			should_save := false
+			if .Click in keyboard[.F1] {
+				g_presets.duration_1 = state.duration
+				should_save = true
+			}
+			if .Click in keyboard[.F2] {
+				g_presets.duration_2 = state.duration
+				should_save = true
+			}
+			if .Click in keyboard[.F3] {
+				g_presets.duration_3 = state.duration
+				should_save = true
+			}
+			if .Click in keyboard[.F4] {
+				g_presets.duration_4 = state.duration
+				should_save = true
+			}
+			if should_save do save_presets(g_presets)
+		} else {
+			// Load a duration
+			// Save current duration
+			if .Click in keyboard[.F1] do state.duration = g_presets.duration_1
+			if .Click in keyboard[.F2] do state.duration = g_presets.duration_2
+			if .Click in keyboard[.F3] do state.duration = g_presets.duration_3
+			if .Click in keyboard[.F4] do state.duration = g_presets.duration_4
+		}
+	}
 
 	app_update(state, mouse, keyboard, theme_changed)
 

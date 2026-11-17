@@ -1,0 +1,169 @@
+package main
+
+import "core:time"
+import "core:os"
+import "core:strings"
+import "core:fmt"
+import "core:encoding/ini"
+
+import "win"
+
+////////////////////////////////////////////////////////////////////////////////
+//// Settings
+
+Settings :: struct {
+    theme : win.Theme,
+    backdrop : win.Backdrop,
+}
+
+// TODO: There is strings:concat that seems a bit cleaner to use rather that a full string builder
+path_to_settings :: proc () -> string {
+    roaming_path := os.get_env_alloc("APPDATA", context.temp_allocator)
+    builder , error := strings.builder_make(context.temp_allocator)
+    fmt.sbprintf(&builder, "%v/SablierTimer/settings.ini", roaming_path)
+    return strings.to_string(builder)
+}
+
+path_to_presets :: proc () -> string {
+    roaming_path := os.get_env_alloc("APPDATA", context.temp_allocator)
+    builder , error := strings.builder_make(context.temp_allocator)
+    fmt.sbprintf(&builder, "%v/SablierTimer/presets.ini", roaming_path)
+    return strings.to_string(builder)
+}
+
+path_to_settings_directory :: proc () -> string {
+    roaming_path := os.get_env_alloc("APPDATA", context.temp_allocator)
+    builder , error := strings.builder_make(context.temp_allocator)
+    fmt.sbprintf(&builder, "%v/SablierTimer/", roaming_path)
+    return strings.to_string(builder)
+}
+
+load_settings :: proc() -> (settings: Settings, ok: bool) {
+    // Default settings
+    settings = Settings{
+        theme = .System,
+        backdrop = .Mica
+    }
+    ok = true
+
+    ini_map, alloc_error, loaded_ini := ini.load_map_from_path(path_to_settings(), context.temp_allocator)
+
+    if loaded_ini && alloc_error == .None{
+        apearance_map := ini_map["Apearance"]
+        theme := apearance_map["theme"]
+        if theme == fmt.tprintf("%v", win.Theme.System) {
+            settings.theme = win.Theme.System
+        } else if theme == fmt.tprintf("%v", win.Theme.Light) {
+            settings.theme = win.Theme.Light
+        } else if theme == fmt.tprintf("%v", win.Theme.Dark) {
+            settings.theme = win.Theme.Dark
+        } else do ok = false
+
+        backdrop := apearance_map["backdrop"]
+        if backdrop == fmt.tprintf("%v", win.Backdrop.Auto) {
+            settings.backdrop = win.Backdrop.Auto
+        } else if backdrop == fmt.tprintf("%v", win.Backdrop.None) {
+            settings.backdrop = win.Backdrop.None
+        } else if backdrop == fmt.tprintf("%v", win.Backdrop.Mica) {
+            settings.backdrop = win.Backdrop.Mica
+        } else if backdrop == fmt.tprintf("%v", win.Backdrop.Acrylic) {
+            settings.backdrop = win.Backdrop.Acrylic
+        } else if backdrop == fmt.tprintf("%v", win.Backdrop.Tabbed) {
+            settings.backdrop = win.Backdrop.Tabbed
+        } else do ok = false
+    } else do ok = false;
+
+    return settings, ok
+}
+
+save_settings :: proc(settings: Settings) {
+    builder, error := strings.builder_make(context.temp_allocator)
+
+    fmt.sbprint(&builder, "; Settings file for Sablier\n\n")
+    fmt.sbprintln(&builder, "[Apearance]")
+    fmt.sbprintfln(&builder, "theme=%v", settings.theme)
+    fmt.sbprintfln(&builder, "backdrop=%v", settings.backdrop)
+
+    os.make_directory_all(os.dir(path_to_settings_directory()))
+    file_error := os.write_entire_file_from_string(path_to_settings(), strings.to_string(builder))
+}
+
+Presets :: struct {
+    duration_1, duration_2, duration_3, duration_4 : time.Duration
+}
+
+load_presets :: proc () -> (presets: Presets, ok: bool) {
+    ok = true
+    ini_map, alloc_error, loaded_ini := ini.load_map_from_path(path_to_presets(), context.temp_allocator)
+
+    parse_duration :: proc(s: string) -> (duration: time.Duration, ok: bool) {
+        duration_string := strings.trim_left_space(s)
+        if duration_string == "" do return {}, false
+
+        // Check that the formatting is correct
+        is_digit :: proc (r: u8) -> bool {return '0' <= r && r <= '9'};
+        h1 := duration_string[0]; if !is_digit(h1) do return {}, false
+        h0 := duration_string[1]; if !is_digit(h0) do return {}, false
+        c1 := duration_string[2]; if c1 != ':' do return {}, false
+        m1 := duration_string[3]; if !is_digit(m1) do return {}, false
+        m0 := duration_string[4]; if !is_digit(m0) do return {}, false
+        c2 := duration_string[5]; if c2 != ':' do return {}, false
+        s1 := duration_string[6]; if !is_digit(s1) do return {}, false
+        s0 := duration_string[7]; if !is_digit(s0) do return {}, false
+
+        // Calculate the duration
+        what_digit :: proc (r: u8) -> u8 {return r - '0'};
+
+        duration += time.Duration(what_digit(h1) * 10) * HOUR
+        duration += time.Duration(what_digit(h0)     ) * HOUR
+        duration += time.Duration(what_digit(m1) * 10) * MINUTE
+        duration += time.Duration(what_digit(m0)     ) * MINUTE
+        duration += time.Duration(what_digit(s1) * 10) * SECOND
+        duration += time.Duration(what_digit(s0)     ) * SECOND
+
+        return duration, true
+    }
+
+    if loaded_ini && alloc_error == .None{
+        apearance_map := ini_map["Durations"]
+        d1, d1_ok := parse_duration(apearance_map["f1"])
+        d2, d2_ok := parse_duration(apearance_map["f2"])
+        d3, d3_ok := parse_duration(apearance_map["f3"])
+        d4, d4_ok := parse_duration(apearance_map["f4"])
+        if d1_ok do presets.duration_1 = d1
+        if d2_ok do presets.duration_2 = d2
+        if d3_ok do presets.duration_3 = d3
+        if d4_ok do presets.duration_4 = d4
+    } else do ok = false
+
+    return
+}
+
+save_presets :: proc(presets: Presets) {
+    builder, error := strings.builder_make(context.temp_allocator)
+
+    fmt.sbprint(&builder, "; Presets file for Sablier\n\n")
+    fmt.sbprintln(&builder, "[Durations]")
+
+    format_duration :: proc(duration: time.Duration) -> string {
+        builder, error := strings.builder_make(context.temp_allocator)
+        formated := formated_from_duration(duration)
+        fmt.sbprintf(&builder, "%v%v:%v%v:%v%v",
+            number_from_key(formated.h1),
+            number_from_key(formated.h0),
+            number_from_key(formated.m1),
+            number_from_key(formated.m0),
+            number_from_key(formated.s1),
+            number_from_key(formated.s0),
+        )
+        return strings.to_string(builder)
+    }
+
+    fmt.sbprintfln(&builder, "f1=%v", format_duration(presets.duration_1))
+    fmt.sbprintfln(&builder, "f2=%v", format_duration(presets.duration_2))
+    fmt.sbprintfln(&builder, "f3=%v", format_duration(presets.duration_3))
+    fmt.sbprintfln(&builder, "f4=%v", format_duration(presets.duration_4))
+
+    os.make_directory_all(os.dir(path_to_settings_directory()))
+    file_error := os.write_entire_file_from_string(path_to_presets(), strings.to_string(builder))
+}
