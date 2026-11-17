@@ -286,6 +286,7 @@ window_proc :: proc "stdcall" (
 		{
 		}
 		win32.EndPaint(hwnd, &ps)
+		return win32.DefWindowProcW(hwnd, msg, w_param, l_param)
 
 	case win32.WM_SIZE:
 		width, height := client_size(window.hwnd)
@@ -293,8 +294,6 @@ window_proc :: proc "stdcall" (
 
 	case win32.WM_DESTROY:
 		win32.PostQuitMessage(0)
-
-
 	case:
 		return win32.DefWindowProcW(hwnd, msg, w_param, l_param)
 	}
