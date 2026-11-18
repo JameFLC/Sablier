@@ -159,3 +159,11 @@ clamp_number_key :: proc(key, max: Number_Key) -> (result: Number_Key) {
 	if max < key do result = max
 	return
 }
+
+next_number_key :: proc(key, max: Number_Key) -> (result: Number_Key) {
+	return Number_Key((int(key) + 1) %% (int(max) + 1))
+}
+
+previous_number_key :: proc(key, max: Number_Key) -> (result: Number_Key) {
+	return Number_Key((int(key) - 1) %% (int(max) + 1))
+}

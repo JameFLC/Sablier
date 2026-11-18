@@ -21,6 +21,8 @@ Keyboard_Command :: enum {
 	Tab,
 	Left,
 	Right,
+	Up,
+	Down,
 	////////////////
 	Enter,
 	Space,

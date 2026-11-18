@@ -60,6 +60,8 @@ Focus_Command :: union {
 
 Edit_Command :: enum {
 	Back,
+	Increase,
+	Decrease
 }
 
 // Commands for editing the timer's clock
@@ -255,6 +257,43 @@ update_edit_duration :: proc(state: ^App_State, focus: Edit_Focus_ID, number: Nu
 	state.number_command = .None
 }
 
+focused_number :: proc(state: ^App_State, focus: Edit_Focus_ID) -> (number: Number_Key) {
+	formated := formated_from_duration(state.duration)
+	switch focus {
+	case .Edit_H1:
+		number = formated.h1
+	case .Edit_H0:
+		number = formated.h0
+	case .Edit_M1:
+		number = formated.m1
+	case .Edit_M0:
+		number = formated.m0
+	case .Edit_S1:
+		number = formated.s1
+	case .Edit_S0:
+		number = formated.s0
+	}
+	return
+}
+
+focused_max_number :: proc(state: ^App_State, focus: Edit_Focus_ID) -> (number: Number_Key) {
+	formated := formated_from_duration(state.duration)
+	switch focus {
+	case .Edit_H1:
+		number = .Nine
+	case .Edit_H0:
+		number = .Nine
+	case .Edit_M1:
+		number = .Five
+	case .Edit_M0:
+		number = .Nine
+	case .Edit_S1:
+		number = .Five
+	case .Edit_S0:
+		number = .Nine
+	}
+	return
+}
 
 ////////////////////////////////////////////////////////////////////////////////
 //// User Inputs
@@ -462,12 +501,24 @@ app_update :: proc(state: ^App_State, mouse: win.Mouse, keyboard: win.Keyboard, 
 	// Keyboard
 	shift := .Down in keyboard[.Shift]
 	ctrl := .Down in keyboard[.Ctrl]
-	if .Click in keyboard[.R]      do app_reset(state)
-	if .Click in keyboard[.Tab]    do app_set_focus(state, .Previous if shift else .Next, true)
-	if .Click in keyboard[.Right]  do app_set_focus(state, .Next, true)
-	if .Click in keyboard[.Left]   do app_set_focus(state, .Previous, true)
-	if .Click in mouse.button_left do app_set_focus(state, .Current, false)
-	if .Click in keyboard[.Space]  do app_timer_toggle(state)
+	if .Click in keyboard[.R]       do app_reset(state)
+	if .Click in keyboard[.Tab]     do app_set_focus(state, .Previous if shift else .Next, true)
+	if .Click in keyboard[.Right]   do app_set_focus(state, .Next, true)
+	if .Click in keyboard[.Left]    do app_set_focus(state, .Previous, true)
+	if .Click in mouse.button_left  do app_set_focus(state, .Current, false)
+	if .Click in keyboard[.One]     do app_input_number(state, .One)
+	if .Click in keyboard[.Two]     do app_input_number(state, .Two)
+	if .Click in keyboard[.Three]   do app_input_number(state, .Three)
+	if .Click in keyboard[.Four]    do app_input_number(state, .Four)
+	if .Click in keyboard[.Five]    do app_input_number(state, .Five)
+	if .Click in keyboard[.Six]     do app_input_number(state, .Six)
+	if .Click in keyboard[.Seven]   do app_input_number(state, .Seven)
+	if .Click in keyboard[.Eight]   do app_input_number(state, .Eight)
+	if .Click in keyboard[.Nine]    do app_input_number(state, .Nine)
+	if .Click in keyboard[.Up]      do app_input_number(state, .Increase)
+	if .Click in keyboard[.Down]    do app_input_number(state, .Decrease)
+	if .Click in keyboard[.Back]    do app_input_number(state, .Back)
+	if .Click in keyboard[.Space]   do app_timer_toggle(state)
 	if .Click in keyboard[.Enter] {
 		if app_user_focusing_edit_box(state) {
 			app_timer_play(state)
@@ -489,20 +540,30 @@ app_update :: proc(state: ^App_State, mouse: win.Mouse, keyboard: win.Keyboard, 
 	}
 
 	if state.mode == .Edit {
-		switch f in state.focused {
+		switch focused in state.focused {
 		case Control_Focus_ID:
 		case Edit_Focus_ID:
-			switch n in state.number_command {
+			switch number_command in state.number_command {
 			case None:
 			case Number_Key:
-				update_edit_duration(state, f, n)
+				update_edit_duration(state, focused, number_command)
 				app_set_focus(state, .Next, true)
 			case Edit_Command:
-				if n == .Back {
-					update_edit_duration(state, f, .Zero)
-					next_focus: Relative_Focus = .Current if f == .Edit_H1 else .Previous
+				switch number_command {
+				case .Back:
+					update_edit_duration(state, focused, .Zero)
+					next_focus: Relative_Focus = .Current if focused == .Edit_H1 else .Previous
 					app_set_focus(state, next_focus, true)
+				case .Increase:
+					number := focused_number(state, focused)
+					max    := focused_max_number(state, focused)
+					update_edit_duration(state, focused, next_number_key(number, max))
+				case .Decrease:
+					number := focused_number(state, focused)
+					max    := focused_max_number(state, focused)
+					update_edit_duration(state, focused, previous_number_key(number, max))
 				}
+
 			}
 		}
 	}

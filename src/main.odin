@@ -171,6 +171,8 @@ main :: proc() {
 			win.set_key(&window.keyboard[.Tab],   win.is_key_down(hwnd, win32.VK_TAB))
 			win.set_key(&window.keyboard[.Left],  win.is_key_down(hwnd, win32.VK_LEFT))
 			win.set_key(&window.keyboard[.Right], win.is_key_down(hwnd, win32.VK_RIGHT))
+			win.set_key(&window.keyboard[.Up],    win.is_key_down(hwnd, win32.VK_UP))
+			win.set_key(&window.keyboard[.Down],  win.is_key_down(hwnd, win32.VK_DOWN))
 			win.set_key(&window.keyboard[.Enter], win.is_key_down(hwnd, win32.VK_RETURN))
 			win.set_key(&window.keyboard[.Space], win.is_key_down(hwnd, win32.VK_SPACE))
 			win.set_key(&window.keyboard[.R],     win.is_key_down(hwnd, win32.VK_R))
@@ -297,22 +299,10 @@ update :: proc(
 		return Number_Key(command - .Zero), true
 	}
 
-	for command, type in keyboard {
-		if .Click in command {
-			if number_key, ok := number_key_from_keyboard(type); ok {
-				app_input_number(state, number_key)
-			}
-			if type == .Back {
-				app_input_number(state, .Back)
-			}
-		}
-	}
-
 	// TODO: It would be nice to open a readme.md when pressing ctrl+h with informations:
 	// - key_bindings
 	// - customization guide
 
-	// TODO: Make sure it works with numpad and azerty
 	// TODO: Handle key up down to increase decrease numbers in the edit box
 	// TODO: Fix the app from trying to access network by default (It looks to be tracy related)
 
