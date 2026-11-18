@@ -296,13 +296,6 @@ update :: proc(
 
 	state.window_size = Vec2(renderer.size)
 
-	number_key_from_keyboard :: proc(command: win.Keyboard_Command) -> (Number_Key, bool) {
-		if command < .Zero || command > .Nine {
-			return nil, false
-		}
-		return Number_Key(command - .Zero), true
-	}
-
 	// TODO: Add a readme information that can be opened from the app
 	// - App use explaination
 	// TODO: Optimize the app
