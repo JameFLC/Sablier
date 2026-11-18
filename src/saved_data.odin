@@ -89,7 +89,14 @@ save_settings :: proc(settings: Settings) {
 }
 
 Presets :: struct {
-    duration_1, duration_2, duration_3, duration_4 : time.Duration
+    duration_1: time.Duration,
+    duration_2: time.Duration,
+    duration_3: time.Duration,
+    duration_4: time.Duration,
+    duration_5: time.Duration,
+    duration_6: time.Duration,
+    duration_7: time.Duration,
+    duration_8: time.Duration,
 }
 
 load_presets :: proc () -> (presets: Presets, ok: bool) {
@@ -130,10 +137,18 @@ load_presets :: proc () -> (presets: Presets, ok: bool) {
         d2, d2_ok := parse_duration(apearance_map["f2"])
         d3, d3_ok := parse_duration(apearance_map["f3"])
         d4, d4_ok := parse_duration(apearance_map["f4"])
+        d5, d5_ok := parse_duration(apearance_map["f5"])
+        d6, d6_ok := parse_duration(apearance_map["f6"])
+        d7, d7_ok := parse_duration(apearance_map["f7"])
+        d8, d8_ok := parse_duration(apearance_map["f8"])
         if d1_ok do presets.duration_1 = d1
         if d2_ok do presets.duration_2 = d2
         if d3_ok do presets.duration_3 = d3
         if d4_ok do presets.duration_4 = d4
+        if d5_ok do presets.duration_5 = d5
+        if d6_ok do presets.duration_6 = d6
+        if d7_ok do presets.duration_7 = d7
+        if d8_ok do presets.duration_8 = d8
     } else do ok = false
 
     return
@@ -163,6 +178,10 @@ save_presets :: proc(presets: Presets) {
     fmt.sbprintfln(&builder, "f2=%v", format_duration(presets.duration_2))
     fmt.sbprintfln(&builder, "f3=%v", format_duration(presets.duration_3))
     fmt.sbprintfln(&builder, "f4=%v", format_duration(presets.duration_4))
+    fmt.sbprintfln(&builder, "f5=%v", format_duration(presets.duration_5))
+    fmt.sbprintfln(&builder, "f6=%v", format_duration(presets.duration_6))
+    fmt.sbprintfln(&builder, "f7=%v", format_duration(presets.duration_7))
+    fmt.sbprintfln(&builder, "f8=%v", format_duration(presets.duration_8))
 
     os.make_directory_all(os.dir(path_to_settings_directory()))
     file_error := os.write_entire_file_from_string(path_to_presets(), strings.to_string(builder))

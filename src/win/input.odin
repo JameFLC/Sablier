@@ -44,6 +44,10 @@ Keyboard_Command :: enum {
 	F2,
 	F3,
 	F4,
+	F5,
+	F6,
+	F7,
+	F8,
 }
 Keyboard :: [Keyboard_Command]Key_States
 

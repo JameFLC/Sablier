@@ -203,7 +203,11 @@ main :: proc() {
 			win.set_key(&window.keyboard[.F2],  win.is_key_down(hwnd, win32.VK_F2))
 			win.set_key(&window.keyboard[.F3],  win.is_key_down(hwnd, win32.VK_F3))
 			win.set_key(&window.keyboard[.F4],  win.is_key_down(hwnd, win32.VK_F4))
-			
+			win.set_key(&window.keyboard[.F5],  win.is_key_down(hwnd, win32.VK_F5))
+			win.set_key(&window.keyboard[.F6],  win.is_key_down(hwnd, win32.VK_F6))
+			win.set_key(&window.keyboard[.F7],  win.is_key_down(hwnd, win32.VK_F7))
+			win.set_key(&window.keyboard[.F8],  win.is_key_down(hwnd, win32.VK_F8))
+		
 			window.mouse.pos = win.mouse_position(window^)
 			win.set_key(&window.mouse.button_left, win.is_key_down(hwnd, win32.VK_LBUTTON))
 			win.set_key(&window.mouse.button_right, win.is_key_down(hwnd, win32.VK_RBUTTON))
@@ -299,12 +303,20 @@ update :: proc(
 		return Number_Key(command - .Zero), true
 	}
 
-	// TODO: It would be nice to open a readme.md when pressing ctrl+h with informations:
-	// - key_bindings
-	// - customization guide
-
-	// TODO: Handle key up down to increase decrease numbers in the edit box
-	// TODO: Fix the app from trying to access network by default (It looks to be tracy related)
+	// TODO: Add a readme information that can be opened from the app
+	// - App use explaination
+	// TODO: Optimize the app
+	// - Throttle when the app is not focused
+	// TODO: Redo the renderer because it is shity (xiti) right now
+	// - Big buffers
+	// - One shader only ??
+	// - Remove the cruft
+	// - cf: Anton Mikhailov's renderer explanation for instructobot for inspiration
+	// TODO: Cleanup this mess
+	// - Weird inconsistensies
+	// - Language feature missues
+	// - Remove "smart" code
+	// - Make the threading safer
 
 	// Preset handling
 	if state.mode == .Edit {
@@ -329,6 +341,22 @@ update :: proc(
 				g_presets.duration_4 = state.duration
 				should_save = true
 			}
+			if .Click in keyboard[.F5] {
+				g_presets.duration_5 = state.duration
+				should_save = true
+			}
+			if .Click in keyboard[.F6] {
+				g_presets.duration_6 = state.duration
+				should_save = true
+			}
+			if .Click in keyboard[.F7] {
+				g_presets.duration_7 = state.duration
+				should_save = true
+			}
+			if .Click in keyboard[.F8] {
+				g_presets.duration_8 = state.duration
+				should_save = true
+			}
 			if should_save do save_presets(g_presets)
 		} else {
 			// Load a duration
@@ -337,6 +365,10 @@ update :: proc(
 			if .Click in keyboard[.F2] do state.duration = g_presets.duration_2
 			if .Click in keyboard[.F3] do state.duration = g_presets.duration_3
 			if .Click in keyboard[.F4] do state.duration = g_presets.duration_4
+			if .Click in keyboard[.F5] do state.duration = g_presets.duration_5
+			if .Click in keyboard[.F6] do state.duration = g_presets.duration_6
+			if .Click in keyboard[.F7] do state.duration = g_presets.duration_7
+			if .Click in keyboard[.F8] do state.duration = g_presets.duration_8
 		}
 	}
 
