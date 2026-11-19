@@ -62,7 +62,7 @@ DARK_THEME :: Theme {
 
     .Gradient_Top         = Color{255, 216, 145, 0},
     .Gradient_Bottom      = Color{255, 253, 218, 100},
-    .Sand_Color           = Color{55, 46, 31, 200},
+    .Sand_Color           = Color{255, 189, 108, 20},
 
     .Edit_Background      = Color{0, 0, 0, 60},
     .Edit_Outline         = Color{255, 255, 255, 40},

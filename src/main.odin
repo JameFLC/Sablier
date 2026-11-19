@@ -310,7 +310,6 @@ update :: proc(
 	// - Language feature missues
 	// - Remove "smart" code
 	// - Make the threading safer
-	// - Update grain alpha in dark mode so it look good in front of the acrylic backdrop
 	// TODO: Add a flashing Icon when saving a preset
 
 	// Preset handling
