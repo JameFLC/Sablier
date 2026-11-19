@@ -30,7 +30,8 @@ Control_Key :: enum {
 	Minimize,
 	Light,
 	Dark,
-	System
+	System,
+	Save
 }
 
 Sprite_Key :: union {
@@ -76,7 +77,8 @@ font_16_coordinates :: proc(key: Sprite_Key) -> (rect: Texture_Rect, ok: bool) {
 			.Minimize = {x = 176, y = 0, w = 16, h = 16},
 			.Light    = {x = 192, y = 0, w = 16, h = 16},
 			.Dark     = {x = 208, y = 0, w = 16, h = 16},
-			.System   = {x = 224, y = 0, w = 16, h = 16}
+			.System   = {x = 224, y = 0, w = 16, h = 16},
+			.Save     = {x = 240, y = 0, w = 16, h = 16},
 		}
 		rect = coordinates[k]
 	}

@@ -310,15 +310,14 @@ update :: proc(
 	// - Language feature missues
 	// - Remove "smart" code
 	// - Make the threading safer
-	// TODO: Add a flashing Icon when saving a preset
 
+	should_save := false
 	// Preset handling
 	if state.mode == .Edit {
 		is_shift_down := .Down in keyboard[.Shift]
 
 		if is_shift_down {
 			// Save current duration
-			should_save := false
 			if .Click in keyboard[.F1] {
 				g_presets.duration_1 = state.duration
 				should_save = true
@@ -366,7 +365,7 @@ update :: proc(
 		}
 	}
 
-	app_update(state, mouse, keyboard, theme_changed)
+	app_update(state, mouse, keyboard, theme_changed, should_save)
 
 	rgba_from_color :: proc(color: Color) -> win.RGBA {
 		return {f32(color.r) / 255, f32(color.g) / 255, f32(color.b) / 255, f32(color.a) / 255}
