@@ -310,6 +310,7 @@ update :: proc(
 	// - Language feature missues
 	// - Remove "smart" code
 	// - Make the threading safer
+	// - Update grain alpha in dark mode so it look good in front of the acrylic backdrop
 
 	// Preset handling
 	if state.mode == .Edit {
