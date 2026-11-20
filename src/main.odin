@@ -382,63 +382,63 @@ update :: proc(
 
 	ctx = tracy.ZoneBeginN("Draw Commands")
 	for draw_command in state.draw_commands {
-		switch c in draw_command {
+		switch command in draw_command {
 		case Circle_Command:
-			if c.radius <= 0 do break
-			offset := c.radius
+			if command.radius <= 0 do break
+			offset := command.radius
 			win.draw_rounded_rectangle(
 				renderer,
-				c.pos - (c.radius),
-				c.radius * 2,
-				c.radius,
-				rgba_from_color(c.color),
+				command.pos - (command.radius),
+				command.radius * 2,
+				command.radius,
+				rgba_from_color(command.color),
 			)
 		case Ring_Command:
-			if c.radius <= 0 || c.thickness <= 0 do break
+			if command.radius <= 0 || command.thickness <= 0 do break
 			win.draw_rounded_rectangle_ring(
 				renderer,
-				c.pos - (c.radius),
-				c.radius * 2,
-				c.radius,
-				c.thickness,
-				rgba_from_color(c.color),
+				command.pos - (command.radius),
+				command.radius * 2,
+				command.radius,
+				command.thickness,
+				rgba_from_color(command.color),
 			)
 		case Rectangle_Command:
-			win.draw_rounded_rectangle(renderer, c.pos, c.size, c.corner, rgba_from_color(c.color))
+			win.draw_rounded_rectangle(renderer, command.pos, command.size, command.corner, rgba_from_color(command.color))
 		case Rectangle_Ring_Command:
 			win.draw_rounded_rectangle_ring(
 				renderer,
-				c.pos,
-				c.size,
-				c.corner,
-				c.thickness,
-				rgba_from_color(c.color),
+				command.pos,
+				command.size,
+				command.corner,
+				command.thickness,
+				rgba_from_color(command.color),
 			)
 		case Sprite_Command:
 			texture_size := Vec2{f32(g_grain_texture.width), f32(g_grain_texture.height)}
-			uv_begin := c.tex_pos / texture_size
-			uv_end := (c.tex_pos + c.tex_size) / texture_size
+			uv_begin := command.tex_pos / texture_size
+			uv_end := (command.tex_pos + command.tex_size) / texture_size
 
 			win.draw_texture(
 				renderer,
-				c.pos,
-				c.size,
+				command.pos,
+				command.size,
 				g_grain_texture,
 				uv_begin,
 				uv_end,
-				rgba_from_color(c.color),
+				rgba_from_color(command.color),
 				g_atlas_shader
 			)
 		case Horizontal_Gradient_Command:
 			win.draw_gradient(
 				renderer,
-				c.pos,
-				c.size,
-				rgba_from_color(c.top_color),
-				rgba_from_color(c.bottom_color),
+				command.pos,
+				command.size,
+				rgba_from_color(command.top_color),
+				rgba_from_color(command.bottom_color),
 			)
 		case Atlas_Command:
-			rect := atlas_sprite(c.font_size, c.key)
+			rect := atlas_sprite(command.font_size, command.key)
 
 			texture_size := Vec2{f32(g_atlas_texture.width), f32(g_atlas_texture.height)}
 			uv_begin := Vec2{f32(rect.x), f32(rect.y)} / texture_size
@@ -448,12 +448,12 @@ update :: proc(
 
 			win.draw_texture(
 				renderer,
-				c.pos - (rect_size * c.align),
+				command.pos - (rect_size * command.align),
 				rect_size,
 				&g_atlas_texture,
 				uv_begin,
 				uv_end,
-				rgba_from_color(c.color),
+				rgba_from_color(command.color),
 				g_atlas_shader,
 			)
 		}
