@@ -310,6 +310,8 @@ update :: proc(
 	// - Language feature missues
 	// - Remove "smart" code
 	// - Make the threading safer
+  // TODO: Improve sound handling
+	// - Give a way to manage volume and maybe use another sound
 
 	should_save := false
 	// Preset handling
