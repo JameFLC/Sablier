@@ -1,6 +1,6 @@
 package main
 
-import "core:path/filepath"
+import "core:math/ease"
 import "core:sync"
 import "core:thread"
 import "base:runtime"
@@ -12,6 +12,7 @@ import win32 "core:sys/windows"
 import d3d "vendor:directx/d3d11"
 import ma "vendor:miniaudio"
 
+import "tween"
 import "win"
 
 TRACY_ENABLE :: #config(TRACY_ENABLE, false)
@@ -23,6 +24,9 @@ g_atlas_shader: ^d3d.IPixelShader
 
 g_settings : Settings
 g_presets : Presets
+
+// Used for the first GUI 
+g_gui_fade_tween: tween.Tween 
 
 main :: proc() {
 	when ODIN_DEBUG {
@@ -57,7 +61,6 @@ main :: proc() {
 	fmt.println("Starting ------------------------------")
 	state := make_app()
 	state.window_size = {300, 200}
-
 
 	free_all(context.temp_allocator)
 
@@ -369,9 +372,14 @@ update :: proc(
 
 	app_update(state, mouse, keyboard, theme_changed, should_save)
 
-	rgba_from_color :: proc(color: Color) -> win.RGBA {
-		return {f32(color.r) / 255, f32(color.g) / 255, f32(color.b) / 255, f32(color.a) / 255}
+	tween.to(&g_gui_fade_tween, 1, .Quadratic_Out, 150 * MILLISECOND)
+	gui_alpha := tween.value(g_gui_fade_tween)
+
+	rgba_from_color :: proc(color: Color, alpha_multiply: f32 = 1) -> win.RGBA {
+		return {f32(color.r) / 255, f32(color.g) / 255, f32(color.b) / 255, (f32(color.a) / 255) * alpha_multiply}
 	}
+
+
 	ctx := tracy.ZoneBeginN("Clear Render Target View")
 	renderer.ctx->ClearRenderTargetView(renderer.dcomp_rtv, &{})
 	renderer.ctx->ClearRenderTargetView(renderer.render_target.msaa_rtv, &{})
@@ -391,7 +399,7 @@ update :: proc(
 				command.pos - (command.radius),
 				command.radius * 2,
 				command.radius,
-				rgba_from_color(command.color),
+				rgba_from_color(command.color, gui_alpha),
 			)
 		case Ring_Command:
 			if command.radius <= 0 || command.thickness <= 0 do break
@@ -401,10 +409,10 @@ update :: proc(
 				command.radius * 2,
 				command.radius,
 				command.thickness,
-				rgba_from_color(command.color),
+				rgba_from_color(command.color, gui_alpha),
 			)
 		case Rectangle_Command:
-			win.draw_rounded_rectangle(renderer, command.pos, command.size, command.corner, rgba_from_color(command.color))
+			win.draw_rounded_rectangle(renderer, command.pos, command.size, command.corner, rgba_from_color(command.color, gui_alpha))
 		case Rectangle_Ring_Command:
 			win.draw_rounded_rectangle_ring(
 				renderer,
@@ -412,7 +420,7 @@ update :: proc(
 				command.size,
 				command.corner,
 				command.thickness,
-				rgba_from_color(command.color),
+				rgba_from_color(command.color, gui_alpha),
 			)
 		case Sprite_Command:
 			texture_size := Vec2{f32(g_grain_texture.width), f32(g_grain_texture.height)}
@@ -426,7 +434,7 @@ update :: proc(
 				g_grain_texture,
 				uv_begin,
 				uv_end,
-				rgba_from_color(command.color),
+				rgba_from_color(command.color, gui_alpha),
 				g_atlas_shader
 			)
 		case Horizontal_Gradient_Command:
@@ -434,8 +442,8 @@ update :: proc(
 				renderer,
 				command.pos,
 				command.size,
-				rgba_from_color(command.top_color),
-				rgba_from_color(command.bottom_color),
+				rgba_from_color(command.top_color, gui_alpha),
+				rgba_from_color(command.bottom_color, gui_alpha),
 			)
 		case Atlas_Command:
 			rect := atlas_sprite(command.font_size, command.key)
@@ -453,7 +461,7 @@ update :: proc(
 				&g_atlas_texture,
 				uv_begin,
 				uv_end,
-				rgba_from_color(command.color),
+				rgba_from_color(command.color, gui_alpha),
 				g_atlas_shader,
 			)
 		}
