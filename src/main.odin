@@ -275,6 +275,7 @@ update :: proc(
 	// - Language feature missues
 	// - Remove "smart" code
 	// - Make the threading safer
+	// - Remove the tiny overlap when hovering numbers in the edit box
 	// TODO: Improve sound handling
 	// - Give a way to manage volume and maybe use another sound
 

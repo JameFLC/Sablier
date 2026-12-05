@@ -444,7 +444,7 @@ rectangle_button_signal :: proc(
 	mouse: win.Mouse,
 	keyboard: win.Keyboard,
 ) -> Signal {
-	//// Calculate a rounded rectangle sdf
+	// Calculate a rounded rectangle sdf
 	rectangle_center := pos + size * 0.5
 	rectangle_half_size := size * 0.5
 	offset := Vec2(mouse.pos) - rectangle_center
@@ -473,6 +473,34 @@ rectangle_button_signal :: proc(
 	}
 
 	return .None
+}
+
+animated_color_from_signal :: proc(
+	signal: Signal,
+	none, hovered, clicked: Color,
+	color_tween: ^Button_Color_Tween,
+) -> (
+	result: Color,
+) {
+	is_hovered := signal == .Hovered || signal == .Click
+	is_down    := signal == .Down
+	tween.to(
+		&color_tween.hover,
+		1 if is_hovered else 0,
+		.Linear,
+		100 * MILLISECOND
+	)
+	tween.to(
+		&color_tween.clicked,
+		1 if is_down else 0,
+		.Linear,
+		(0 if is_down else 100) * MILLISECOND,
+		(0 if is_down else  20) * MILLISECOND,
+	)
+
+	result = lerp_colors(none, hovered, tween.value(color_tween.hover))
+	result = lerp_colors(result, clicked, tween.value(color_tween.clicked))
+	return
 }
 
 ////////////////////////////////////////////////////////////////////////////////

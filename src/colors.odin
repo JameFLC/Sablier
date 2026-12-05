@@ -36,7 +36,7 @@ Theme_Key :: enum {
 Theme :: [Theme_Key]Color
 
 DARK_THEME :: Theme {
-	.Background           = Color{32, 32, 32, 255},
+	.Background           = Color{ 32,  32,  32, 255},
 
 	.Text_Primary         = Color{255, 255, 255, 255},
 	.Text_Secondary       = Color{255, 255, 255, 150},
@@ -45,38 +45,38 @@ DARK_THEME :: Theme {
 	.Accent_Hover         = Color{219, 186, 125, 255},
 	.Accent_Click         = Color{184, 159, 113, 255},
 
-	.Progress             = Color{76, 76, 76, 255},
+	.Progress             = Color{ 76,  76,  76, 255},
 	.Progress_Inactive    = Color{145, 145, 145, 255},
 
-	.Button_Fill          = Color{59, 59, 59, 255},
-	.Button_Fill_Hover    = Color{71, 71, 71, 255},
-	.Button_Fill_Click    = Color{58, 58, 58, 255},
+	.Button_Fill          = Color{ 59,  59,  59, 255},
+	.Button_Fill_Hover    = Color{ 71,  71,  71, 255},
+	.Button_Fill_Click    = Color{ 58,  58,  58, 255},
 
-	.Button_Outline       = Color{68, 68, 68, 255},
-	.Button_Outline_Hover = Color{87, 87, 87, 255},
-	.Button_Outline_Click = Color{67, 67, 67, 255},
+	.Button_Outline       = Color{ 68,  68,  68, 255},
+	.Button_Outline_Hover = Color{ 87,  87,  87, 255},
+	.Button_Outline_Click = Color{ 67,  67,  67, 255},
 
 	.Button_Icon          = Color{145, 145, 145, 255},
 	.Button_Icon_Hover    = Color{161, 161, 161, 255},
 	.Button_Icon_Click    = Color{115, 115, 115, 255},
 
-	.Gradient_Top         = Color{255, 216, 145, 0},
+	.Gradient_Top         = Color{255, 216, 145,   0},
 	.Gradient_Bottom      = Color{255, 253, 218, 100},
-	.Sand_Color           = Color{255, 189, 108, 20},
+	.Sand_Color           = Color{255, 189, 108,  20},
 
-	.Edit_Background      = Color{0, 0, 0, 60},
-	.Edit_Outline         = Color{255, 255, 255, 40},
+	.Edit_Background      = Color{  0,   0,   0,  60},
+	.Edit_Outline         = Color{255, 255, 255,  40},
 }
 
 LIGHT_THEME :: Theme {
 	.Background           = Color{249, 249, 249, 255},
 
-	.Text_Primary         = Color{23, 23, 23, 255},
-	.Text_Secondary       = Color{92, 92, 92, 255},
+	.Text_Primary         = Color{ 23,  23,  23, 255},
+	.Text_Secondary       = Color{ 92,  92,  92, 255},
 
-	.Accent               = Color{200, 146, 9, 255},
-	.Accent_Hover         = Color{180, 130, 4, 255},
-	.Accent_Click         = Color{161, 119, 12, 255},
+	.Accent               = Color{200, 146,   9, 255},
+	.Accent_Hover         = Color{180, 130,   4, 255},
+	.Accent_Click         = Color{161, 119,  12, 255},
 
 	.Progress             = Color{138, 138, 138, 255},
 	.Progress_Inactive    = Color{145, 145, 145, 255},
@@ -93,25 +93,25 @@ LIGHT_THEME :: Theme {
 	.Button_Icon_Hover    = Color{180, 180, 180, 255},
 	.Button_Icon_Click    = Color{180, 180, 180, 255},
 
-	.Gradient_Top         = Color{255, 216, 145, 0},
-	.Gradient_Bottom      = Color{200, 146, 9, 100},
-	.Sand_Color           = Color{180, 130, 4, 70},
+	.Gradient_Top         = Color{255, 216, 145,   0},
+	.Gradient_Bottom      = Color{200, 146,   9, 100},
+	.Sand_Color           = Color{180, 130,   4,  70},
 
-	.Edit_Background      = Color{255, 255, 255, 40},
-	.Edit_Outline         = Color{0, 0, 0, 25},
+	.Edit_Background      = Color{255, 255, 255,  40},
+	.Edit_Outline         = Color{  0,   0,   0,  25},
 }
 
 // Debug colors
-_RED   :: Color{255,   0,   0, 255}
-_GREEN :: Color{  0, 255,   0, 255}
-_BLUE  :: Color{  0,   0, 255, 255}
+_RED     :: Color{255,   0,   0, 255}
+_GREEN   :: Color{  0, 255,   0, 255}
+_BLUE    :: Color{  0,   0, 255, 255}
 
 _YELLOW  :: Color{255, 255,   0, 255}
 _CYAN    :: Color{  0, 255, 255, 255}
 _MAGENTA :: Color{255,   0, 255, 255}
 
-_WHITE :: Color{255, 255, 255, 255}
-_BLACK :: Color{  0,   0,   0, 255}
+_WHITE   :: Color{255, 255, 255, 255}
+_BLACK   :: Color{  0,   0,   0, 255}
 
 set_alpha :: proc(color: Color, a: u8) -> Color {
 	color := color

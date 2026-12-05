@@ -23,12 +23,12 @@ Keyboard_Command :: enum {
 	Right,
 	Up,
 	Down,
-	////////////////
+	//
 	Enter,
 	Space,
 	R,
 	Back,
-	////////////////
+	//
 	Zero,
 	One,
 	Two,
@@ -39,7 +39,7 @@ Keyboard_Command :: enum {
 	Seven,
 	Eight,
 	Nine,
-	////////////////
+	//
 	F1,
 	F2,
 	F3,
