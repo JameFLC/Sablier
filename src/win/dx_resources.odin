@@ -37,13 +37,13 @@ upload_image_to_gpu :: proc(
 			src := i * 3
 			dst := i * 4
 
-			rgba[dst + 0] = image.pixels.buf[src + 0]
-			rgba[dst + 1] = image.pixels.buf[src + 1]
-			rgba[dst + 2] = image.pixels.buf[src + 2]
+			rgba[dst + 0] = image.pixels[src + 0]
+			rgba[dst + 1] = image.pixels[src + 1]
+			rgba[dst + 2] = image.pixels[src + 2]
 			rgba[dst + 3] = 255
 		}
 	} else {
-		copy(rgba, image.pixels.buf[:pixel_count * 4])
+		copy(rgba, image.pixels[:pixel_count * 4])
 	}
 
 	description := d3d.TEXTURE2D_DESC {

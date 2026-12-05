@@ -46,9 +46,9 @@ load_settings :: proc() -> (settings: Settings, ok: bool) {
     }
     ok = true
 
-    ini_map, alloc_error, loaded_ini := ini.load_map_from_path(path_to_settings(), context.temp_allocator)
+    ini_map, error := ini.load_map_from_path(path_to_settings(), context.temp_allocator)
 
-    if loaded_ini && alloc_error == .None{
+    if error == nil {
         apearance_map := ini_map["Apearance"]
         theme := apearance_map["theme"]
         if theme == fmt.tprintf("%v", win.Theme.System) {
@@ -101,7 +101,7 @@ Presets :: struct {
 
 load_presets :: proc () -> (presets: Presets, ok: bool) {
     ok = true
-    ini_map, alloc_error, loaded_ini := ini.load_map_from_path(path_to_presets(), context.temp_allocator)
+    ini_map, error := ini.load_map_from_path(path_to_presets(), context.temp_allocator)
 
     parse_duration :: proc(s: string) -> (duration: time.Duration, ok: bool) {
         duration_string := strings.trim_left_space(s)
@@ -131,7 +131,7 @@ load_presets :: proc () -> (presets: Presets, ok: bool) {
         return duration, true
     }
 
-    if loaded_ini && alloc_error == .None{
+    if error == nil {
         apearance_map := ini_map["Durations"]
         d1, d1_ok := parse_duration(apearance_map["f1"])
         d2, d2_ok := parse_duration(apearance_map["f2"])
