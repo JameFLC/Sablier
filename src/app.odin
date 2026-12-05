@@ -657,7 +657,7 @@ app_update :: proc(state: ^App_State, mouse: win.Mouse, keyboard: win.Keyboard, 
 	clear(&state.draw_commands)
 
 	if state.window_backdrop == .Auto || state.window_backdrop == .None {
-		append_draw_command(state, 
+		append_draw_command(state,
 		Rectangle_Command{
 			pos = {},
 			size = state.window_size,

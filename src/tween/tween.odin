@@ -50,7 +50,7 @@ progress :: proc(tween: Tween) -> (progress: f32) {
 		progress = 0 if since_start < delay else 1
 	}
 
-    progress = ease.ease(tween.ease, progress)
+	progress = ease.ease(tween.ease, progress)
 
 	return 
 }
