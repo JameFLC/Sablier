@@ -101,6 +101,18 @@ LIGHT_THEME :: Theme {
     .Edit_Outline         = Color{0, 0, 0, 25},
 }
 
+// Debug colors
+_RED   :: Color{255,   0,   0, 255}
+_GREEN :: Color{  0, 255,   0, 255}
+_BLUE  :: Color{  0,   0, 255, 255}
+
+_YELLOW  :: Color{255, 255,   0, 255}
+_CYAN    :: Color{  0, 255, 255, 255}
+_MAGENTA :: Color{255,   0, 255, 255}
+
+_WHITE :: Color{255, 255, 255, 255}
+_BLACK :: Color{  0,   0,   0, 255}
+
 set_alpha :: proc(color: Color, a: u8) -> Color {
 	color := color
 	color.a = a
