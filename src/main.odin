@@ -5,8 +5,6 @@ import "core:sync"
 import "core:thread"
 import "base:runtime"
 import "core:fmt"
-import "core:image"
-import "core:image/png"
 import "core:mem"
 import win32 "core:sys/windows"
 import d3d "vendor:directx/d3d11"
@@ -18,14 +16,10 @@ import "win"
 TRACY_ENABLE :: #config(TRACY_ENABLE, false)
 import "tracy"
 
-g_atlas_texture: win.Texture_2D
-g_grain_texture: ^win.Texture_2D
-g_atlas_shader: ^d3d.IPixelShader
-
 g_settings : Settings
 g_presets : Presets
 
-// Used for the first GUI 
+// Used when the GUI is fading in
 g_gui_fade_tween: tween.Tween 
 
 main :: proc() {
@@ -85,38 +79,6 @@ main :: proc() {
 
 	fmt.println("Window shown --------------------------")
 
-	{
-		atlas_image, atlas_error := png.load_from_bytes(
-			#load("../res/atlas.png"),
-			{.alpha_add_if_missing},
-		)
-		defer image.destroy(atlas_image)
-		assert(atlas_error == nil, "Failed to load atlas.png")
-		load_ok: bool
-		g_atlas_texture, load_ok = win.upload_image_to_gpu(window.renderer, atlas_image)
-		assert(load_ok)
-		// g_atlas_texture = &atlas_texture
-		shader_loaded: win32.HRESULT
-		g_atlas_shader, shader_loaded = win.compile_pixel_shader(
-			window.renderer.device,
-			#load("../res/shaders/sprite.hlsl"),
-			"ps_mask_to_alpha_main",
-		)
-		assert(win.SUCCEEDED(shader_loaded))
-	}
-
-	{
-		grain_image, grain_error := png.load_from_bytes(
-			#load("../res/grain.png"),
-			{.alpha_add_if_missing},
-		)
-		defer image.destroy(grain_image)
-		assert(grain_error == nil, "Failed to load grain.png")
-		grain_texture, g_t_ok := win.upload_image_to_gpu(window.renderer, grain_image)
-		assert(g_t_ok)
-		g_grain_texture = &grain_texture
-	}
-	
 	ma_engine: ma.engine
 	ma_result := ma.engine_init(nil, &ma_engine)
 	assert(ma_result == .SUCCESS)
@@ -149,13 +111,18 @@ main :: proc() {
 	update_loop :: proc(t: ^thread.Thread) {
 		tracy.SetThreadName("App");
 		tracy.ZoneN("App Loop")
-		
+
 		thread_data := transmute(^Thread_Data)(t.data)
-		window := thread_data.window
-		state := thread_data.state
-		ma_engine := thread_data.ma_engine
+		window      := thread_data.window
+		state       := thread_data.state
+		ma_engine   := thread_data.ma_engine
 		should_quit := thread_data.should_quit
-		mutex := &thread_data.mutex
+		mutex       := &thread_data.mutex
+
+		// Graphix pipeline (everything is rendered in one go)
+		pipeline, pipeline_ok := win.init_pipeline(window.renderer)
+		assert(pipeline_ok)
+
 		for {
 			defer free_all(context.temp_allocator)
 			defer tracy.FrameMark();
@@ -237,7 +204,7 @@ main :: proc() {
 
 			if theme_changed || backdrop_changed do save_settings(g_settings)
 
-			update(state, window.renderer, window.mouse, window.keyboard, theme_changed)
+			update(state, window.renderer, &pipeline, window.mouse, window.keyboard, theme_changed)
 
 			win.set_window_on_top(window.hwnd, state.mode == .Over)
 
@@ -283,11 +250,11 @@ main :: proc() {
 	thread.destroy(t)
 
 	fmt.println("End of program-------------------------")
-
 }
 update :: proc(
 	state: ^App_State,
 	renderer: ^win.Renderer,
+	pipeline: ^win.Pipeline,
 	mouse: win.Mouse,
 	keyboard: win.Keyboard,
 	theme_changed: bool
@@ -303,17 +270,12 @@ update :: proc(
 	// - App use explaination
 	// TODO: Optimize the app
 	// - Throttle when the app is not focused
-	// TODO: Redo the renderer because it is shity (xiti) right now
-	// - Big buffers
-	// - One shader only ??
-	// - Remove the cruft
-	// - cf: Anton Mikhailov's renderer explanation for instructobot for inspiration
 	// TODO: Cleanup this mess
 	// - Weird inconsistensies
 	// - Language feature missues
 	// - Remove "smart" code
 	// - Make the threading safer
-  // TODO: Improve sound handling
+	// TODO: Improve sound handling
 	// - Give a way to manage volume and maybe use another sound
 
 	should_save := false
@@ -379,7 +341,6 @@ update :: proc(
 		return {f32(color.r) / 255, f32(color.g) / 255, f32(color.b) / 255, (f32(color.a) / 255) * alpha_multiply}
 	}
 
-
 	ctx := tracy.ZoneBeginN("Clear Render Target View")
 	renderer.ctx->ClearRenderTargetView(renderer.dcomp_rtv, &{})
 	renderer.ctx->ClearRenderTargetView(renderer.render_target.msaa_rtv, &{})
@@ -389,22 +350,27 @@ update :: proc(
 	tracy.ZoneEnd(ctx)
 
 	ctx = tracy.ZoneBeginN("Draw Commands")
+	win.begin_frame(renderer, pipeline)
+	render_size := win.render_size(renderer^)
+
 	for draw_command in state.draw_commands {
 		switch command in draw_command {
 		case Circle_Command:
 			if command.radius <= 0 do break
 			offset := command.radius
 			win.draw_rounded_rectangle(
-				renderer,
-				command.pos - (command.radius),
+				pipeline,
+				render_size,
+				command.pos - command.radius,
 				command.radius * 2,
 				command.radius,
-				rgba_from_color(command.color, gui_alpha),
+				rgba_from_color(command.color, gui_alpha)
 			)
 		case Ring_Command:
 			if command.radius <= 0 || command.thickness <= 0 do break
 			win.draw_rounded_rectangle_ring(
-				renderer,
+				pipeline,
+				render_size,
 				command.pos - (command.radius),
 				command.radius * 2,
 				command.radius,
@@ -412,10 +378,11 @@ update :: proc(
 				rgba_from_color(command.color, gui_alpha),
 			)
 		case Rectangle_Command:
-			win.draw_rounded_rectangle(renderer, command.pos, command.size, command.corner, rgba_from_color(command.color, gui_alpha))
+			win.draw_rounded_rectangle(pipeline, render_size, command.pos, command.size, command.corner, rgba_from_color(command.color, gui_alpha))
 		case Rectangle_Ring_Command:
 			win.draw_rounded_rectangle_ring(
-				renderer,
+				pipeline,
+				render_size,
 				command.pos,
 				command.size,
 				command.corner,
@@ -423,23 +390,23 @@ update :: proc(
 				rgba_from_color(command.color, gui_alpha),
 			)
 		case Sprite_Command:
-			texture_size := Vec2{f32(g_grain_texture.width), f32(g_grain_texture.height)}
-			uv_begin := command.tex_pos / texture_size
-			uv_end := (command.tex_pos + command.tex_size) / texture_size
-
+			texture_size := Vec2{255, 255}
+			uv_begin     := command.tex_pos / texture_size
+			uv_end       := (command.tex_pos + command.tex_size) / texture_size
 			win.draw_texture(
-				renderer,
+				pipeline,
+				render_size,
 				command.pos,
 				command.size,
-				g_grain_texture,
 				uv_begin,
 				uv_end,
-				rgba_from_color(command.color, gui_alpha),
-				g_atlas_shader
+				.Grain,
+				rgba_from_color(command.color, gui_alpha)
 			)
 		case Horizontal_Gradient_Command:
 			win.draw_gradient(
-				renderer,
+				pipeline,
+				render_size,
 				command.pos,
 				command.size,
 				rgba_from_color(command.top_color, gui_alpha),
@@ -448,25 +415,26 @@ update :: proc(
 		case Atlas_Command:
 			rect := atlas_sprite(command.font_size, command.key)
 
-			texture_size := Vec2{f32(g_atlas_texture.width), f32(g_atlas_texture.height)}
-			uv_begin := Vec2{f32(rect.x), f32(rect.y)} / texture_size
-			uv_end := Vec2{f32(rect.w + rect.x), f32(rect.h + rect.y)} / texture_size
-
-			rect_size := Vec2{f32(rect.w), f32(rect.h)}
+			texture_size := Vec2{255, 128}
+			uv_begin     := Vec2{f32(rect.x), f32(rect.y)} / texture_size
+			uv_end       := Vec2{f32(rect.w + rect.x), f32(rect.h + rect.y)} / texture_size
+			rect_size    := Vec2{f32(rect.w), f32(rect.h)}
+			pos          := command.pos - (rect_size * command.align)
 
 			win.draw_texture(
-				renderer,
-				command.pos - (rect_size * command.align),
+				pipeline,
+				render_size,
+				pos,
 				rect_size,
-				&g_atlas_texture,
 				uv_begin,
 				uv_end,
-				rgba_from_color(command.color, gui_alpha),
-				g_atlas_shader,
+				.Atlas,
+				rgba_from_color(command.color, gui_alpha)
 			)
 		}
 	}
 
+	win.end_frame(renderer, pipeline)
 	tracy.ZoneEnd(ctx)
 
 	{
@@ -481,26 +449,4 @@ update :: proc(
 		tracy.ZoneN("Present")
 		renderer.swap_chain->Present(1, {})
 	}
-}
-
-debug_mouse :: proc(renderer: ^win.Renderer, mouse: win.Mouse) {
-	SIZE :: Vec2{2, 6}
-	RIGHT_OFFSET :: Vec2{6, -2}
-	LEFT_OFFSET :: Vec2{-8, -2}
-
-	UP :: win.RGBA{1, 0, 0, 1}
-	DOWN :: win.RGBA{1, 1, 1, 1}
-
-	win.draw_rectangle(
-		renderer,
-		Vec2(mouse.pos) + LEFT_OFFSET,
-		SIZE,
-		DOWN if .Down in mouse.button_left else UP,
-	)
-	win.draw_rectangle(
-		renderer,
-		Vec2(mouse.pos) + RIGHT_OFFSET,
-		SIZE,
-		DOWN if .Down in mouse.button_right else UP,
-	)
 }
