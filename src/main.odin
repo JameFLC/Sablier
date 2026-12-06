@@ -181,15 +181,15 @@ main :: proc() {
 			window.mouse.pos = win.mouse_position(window^)
 			win.set_key(&window.mouse.button_left, win.is_key_down(hwnd, win32.VK_LBUTTON))
 			win.set_key(&window.mouse.button_right, win.is_key_down(hwnd, win32.VK_RBUTTON))
-
+			sync.mutex_lock(mutex)
 			theme_changed : bool
 			if g_settings.theme != window.theme {
 				g_settings.theme = window.theme
 
 				theme_changed = true
 			}
-			state.window_theme = window.theme // TODO: This is not thread safe
-			state.effective_theme = window.theme // TODO: This is not thread safe
+			state.window_theme = window.theme
+			state.effective_theme = window.theme
 
 			if state.window_theme == .System {
 				state.effective_theme = .Dark if win.is_system_dark_mode(window.hwnd) else .Light;
@@ -200,8 +200,8 @@ main :: proc() {
 				g_settings.backdrop = window.backdrop
 				backdrop_changed = true
 			}
-			state.window_backdrop = window.backdrop // TODO: This is not thread safe
-
+			state.window_backdrop = window.backdrop
+			sync.mutex_unlock(mutex)
 			if theme_changed || backdrop_changed do save_settings(g_settings)
 
 			update(state, window.renderer, &pipeline, window.mouse, window.keyboard, theme_changed)
@@ -224,15 +224,14 @@ main :: proc() {
 		sync.mutex_lock(&thread_data.mutex)
 		if should_quit do break
 		sync.mutex_unlock(&thread_data.mutex)
-
 		{
 			tracy.ZoneN("Peek Messages")
+			sync.mutex_lock(&thread_data.mutex)
+			defer sync.mutex_unlock(&thread_data.mutex)
 			for win32.PeekMessageW(&msg, nil, 0, 0, win32.PM_REMOVE) {
 				switch msg.message {
 				case win32.WM_QUIT:
-					sync.mutex_lock(&thread_data.mutex)
 					should_quit = true
-					sync.mutex_unlock(&thread_data.mutex)
 					break outer
 				}
 				win32.TranslateMessage(&msg)
@@ -274,7 +273,6 @@ update :: proc(
 	// - Weird inconsistensies
 	// - Language feature missues
 	// - Remove "smart" code
-	// - Make the threading safer
 	// - Remove the tiny overlap when hovering numbers in the edit box
 	// TODO: Improve sound handling
 	// - Give a way to manage volume and maybe use another sound
