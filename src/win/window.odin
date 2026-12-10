@@ -450,3 +450,7 @@ set_window_on_top :: proc(hwnd: win32.HWND, on_top: bool) {
 		win32.SWP_NOSIZE
 	)
 }
+
+is_window_focused :: proc(hwnd: win32.HWND) -> bool {
+	return win32.GetForegroundWindow() == hwnd
+}

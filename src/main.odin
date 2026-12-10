@@ -1,5 +1,6 @@
 package main
 
+import "core:time"
 import "core:math/ease"
 import "core:sync"
 import "core:thread"
@@ -119,9 +120,12 @@ main :: proc() {
 		should_quit := thread_data.should_quit
 		mutex       := &thread_data.mutex
 
-		// Graphix pipeline (everything is rendered in one go)
+		// Graphics pipeline (everything is rendered in one go)
 		pipeline, pipeline_ok := win.init_pipeline(window.renderer)
 		assert(pipeline_ok)
+
+		current_time := time.now()
+		previous_time := current_time
 
 		for {
 			defer free_all(context.temp_allocator)
@@ -135,6 +139,24 @@ main :: proc() {
 			}
 
 			hwnd := window.hwnd
+			
+			// Throtlling
+			if !win.is_window_focused(hwnd) {
+				sync.mutex_lock(mutex)
+				max_fps := g_settings.max_fps_when_unfocused
+				sync.mutex_unlock(mutex)
+
+				unfocussed_dt := time.Second / time.Duration(max_fps)
+
+				previous_time := current_time
+				current_time = time.now()
+				dt := time.diff(previous_time, current_time)
+
+				if dt < unfocussed_dt {
+					time_to_sleep := unfocussed_dt - dt
+					time.sleep(time_to_sleep)
+				}
+			}
 
 			win.set_key(&window.keyboard[.Shift], win.is_key_down(hwnd, win32.VK_SHIFT))
 			win.set_key(&window.keyboard[.Ctrl],  win.is_key_down(hwnd, win32.VK_CONTROL))
@@ -181,26 +203,29 @@ main :: proc() {
 			window.mouse.pos = win.mouse_position(window^)
 			win.set_key(&window.mouse.button_left, win.is_key_down(hwnd, win32.VK_LBUTTON))
 			win.set_key(&window.mouse.button_right, win.is_key_down(hwnd, win32.VK_RBUTTON))
-			sync.mutex_lock(mutex)
+			
 			theme_changed : bool
-			if g_settings.theme != window.theme {
-				g_settings.theme = window.theme
-
-				theme_changed = true
-			}
-			state.window_theme = window.theme
-			state.effective_theme = window.theme
-
-			if state.window_theme == .System {
-				state.effective_theme = .Dark if win.is_system_dark_mode(window.hwnd) else .Light;
-			}
-
 			backdrop_changed : bool
-			if g_settings.backdrop != window.backdrop {
-				g_settings.backdrop = window.backdrop
-				backdrop_changed = true
+			sync.mutex_lock(mutex)
+			{
+				if g_settings.theme != window.theme {
+					g_settings.theme = window.theme
+					
+					theme_changed = true
+				}
+				state.window_theme = window.theme
+				state.effective_theme = window.theme
+				
+				if state.window_theme == .System {
+					state.effective_theme = .Dark if win.is_system_dark_mode(window.hwnd) else .Light;
+				}
+				
+				if g_settings.backdrop != window.backdrop {
+					g_settings.backdrop = window.backdrop
+					backdrop_changed = true
+				}
+				state.window_backdrop = window.backdrop
 			}
-			state.window_backdrop = window.backdrop
 			sync.mutex_unlock(mutex)
 			if theme_changed || backdrop_changed do save_settings(g_settings)
 
@@ -268,7 +293,7 @@ update :: proc(
 	// TODO: Add a readme information that can be opened from the app
 	// - App use explaination
 	// TODO: Optimize the app
-	// - Throttle when the app is not focused
+	// - Stop rendering when the window is not visible (minimized)
 	// TODO: Cleanup this mess
 	// - Weird inconsistensies
 	// - Language feature missues

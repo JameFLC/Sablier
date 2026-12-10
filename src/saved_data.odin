@@ -1,5 +1,8 @@
 package main
 
+import "core:math"
+import "core:sys/android"
+import "core:strconv"
 import "core:time"
 import "core:os"
 import "core:strings"
@@ -14,6 +17,7 @@ import "win"
 Settings :: struct {
 	theme : win.Theme,
 	backdrop : win.Backdrop,
+	max_fps_when_unfocused : i64
 }
 
 // TODO: There is strings:concat that seems a bit cleaner to use rather that a full string builder
@@ -38,12 +42,8 @@ path_to_settings_directory :: proc () -> string {
 	return strings.to_string(builder)
 }
 
-load_settings :: proc() -> (settings: Settings, ok: bool) {
-	// Default settings
-	settings = Settings{
-		theme = .System,
-		backdrop = .Mica
-	}
+load_settings :: proc(default_settings: Settings = {theme = .System, backdrop = .Mica, max_fps_when_unfocused = 30}) -> (settings: Settings, ok: bool) {
+	settings = default_settings
 	ok = true
 
 	ini_map, error := ini.load_map_from_path(path_to_settings(), context.temp_allocator)
@@ -71,6 +71,15 @@ load_settings :: proc() -> (settings: Settings, ok: bool) {
 		} else if backdrop == fmt.tprintf("%v", win.Backdrop.Tabbed) {
 			settings.backdrop = win.Backdrop.Tabbed
 		} else do ok = false
+
+		performance_map := ini_map["Performance"]
+		{
+			max_fps_when_unfocussed := performance_map["max_fps_when_unfocussed"]
+			max_fps, ok := strconv.parse_i64(max_fps_when_unfocussed)
+			if max_fps == 0 do max_fps = max(1, default_settings.max_fps_when_unfocused)
+			if ok do settings.max_fps_when_unfocused = max_fps
+		}
+
 	} else do ok = false;
 
 	return settings, ok
@@ -83,6 +92,9 @@ save_settings :: proc(settings: Settings) {
 	fmt.sbprintln(&builder, "[Apearance]")
 	fmt.sbprintfln(&builder, "theme=%v", settings.theme)
 	fmt.sbprintfln(&builder, "backdrop=%v", settings.backdrop)
+	
+	fmt.sbprintln(&builder, "\n[Performance]")
+	fmt.sbprintfln(&builder, "max_fps_when_unfocussed=%v", settings.max_fps_when_unfocused)
 
 	os.make_directory_all(os.dir(path_to_settings_directory()))
 	file_error := os.write_entire_file_from_string(path_to_settings(), strings.to_string(builder))
