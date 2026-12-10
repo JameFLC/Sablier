@@ -86,6 +86,7 @@ main :: proc() {
 	sand_sound := #load("../res/Sand_Sound.wav")
 	ma_result = ma.resource_manager_register_encoded_data(ma.engine_get_resource_manager(&ma_engine), "sand_sound", raw_data(sand_sound), len(sand_sound))
 	assert(ma_result == .SUCCESS)
+	ma.engine_set_volume(&ma_engine, f32(g_settings.volume) / 100)
 
 	should_quit := false
 
@@ -299,8 +300,6 @@ update :: proc(
 	// - Language feature missues
 	// - Remove "smart" code
 	// - Remove the tiny overlap when hovering numbers in the edit box
-	// TODO: Improve sound handling
-	// - Give a way to manage volume and maybe use another sound
 
 	should_save := false
 	// Preset handling

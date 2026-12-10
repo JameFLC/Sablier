@@ -15,9 +15,13 @@ import "win"
 //// Settings
 
 Settings :: struct {
-	theme : win.Theme,
-	backdrop : win.Backdrop,
-	max_fps_when_unfocused : i64
+	// Apearance
+	theme:                  win.Theme,
+	backdrop:               win.Backdrop,
+	// Performance
+	max_fps_when_unfocused: i64,
+	// Audio
+	volume:                 i64
 }
 
 // TODO: There is strings:concat that seems a bit cleaner to use rather that a full string builder
@@ -42,44 +46,55 @@ path_to_settings_directory :: proc () -> string {
 	return strings.to_string(builder)
 }
 
-load_settings :: proc(default_settings: Settings = {theme = .System, backdrop = .Mica, max_fps_when_unfocused = 30}) -> (settings: Settings, ok: bool) {
+load_settings :: proc(default_settings: Settings = {theme = .System, backdrop = .Mica, max_fps_when_unfocused = 30, volume = 100}) -> (settings: Settings, ok: bool) {
 	settings = default_settings
 	ok = true
 
 	ini_map, error := ini.load_map_from_path(path_to_settings(), context.temp_allocator)
 
 	if error == nil {
-		apearance_map := ini_map["Apearance"]
-		theme := apearance_map["theme"]
-		if theme == fmt.tprintf("%v", win.Theme.System) {
-			settings.theme = win.Theme.System
-		} else if theme == fmt.tprintf("%v", win.Theme.Light) {
-			settings.theme = win.Theme.Light
-		} else if theme == fmt.tprintf("%v", win.Theme.Dark) {
-			settings.theme = win.Theme.Dark
-		} else do ok = false
-
-		backdrop := apearance_map["backdrop"]
-		if backdrop == fmt.tprintf("%v", win.Backdrop.Auto) {
-			settings.backdrop = win.Backdrop.Auto
-		} else if backdrop == fmt.tprintf("%v", win.Backdrop.None) {
-			settings.backdrop = win.Backdrop.None
-		} else if backdrop == fmt.tprintf("%v", win.Backdrop.Mica) {
-			settings.backdrop = win.Backdrop.Mica
-		} else if backdrop == fmt.tprintf("%v", win.Backdrop.Acrylic) {
-			settings.backdrop = win.Backdrop.Acrylic
-		} else if backdrop == fmt.tprintf("%v", win.Backdrop.Tabbed) {
-			settings.backdrop = win.Backdrop.Tabbed
-		} else do ok = false
-
-		performance_map := ini_map["Performance"]
 		{
-			max_fps_when_unfocussed := performance_map["max_fps_when_unfocussed"]
-			max_fps, ok := strconv.parse_i64(max_fps_when_unfocussed)
-			if max_fps == 0 do max_fps = max(1, default_settings.max_fps_when_unfocused)
-			if ok do settings.max_fps_when_unfocused = max_fps
-		}
+			apearance_map := ini_map["Apearance"]
+			theme := apearance_map["theme"]
+			if theme == fmt.tprintf("%v", win.Theme.System) {
+				settings.theme = win.Theme.System
+			} else if theme == fmt.tprintf("%v", win.Theme.Light) {
+				settings.theme = win.Theme.Light
+			} else if theme == fmt.tprintf("%v", win.Theme.Dark) {
+				settings.theme = win.Theme.Dark
+			} else do ok = false
 
+			backdrop := apearance_map["backdrop"]
+			if backdrop == fmt.tprintf("%v", win.Backdrop.Auto) {
+				settings.backdrop = win.Backdrop.Auto
+			} else if backdrop == fmt.tprintf("%v", win.Backdrop.None) {
+				settings.backdrop = win.Backdrop.None
+			} else if backdrop == fmt.tprintf("%v", win.Backdrop.Mica) {
+				settings.backdrop = win.Backdrop.Mica
+			} else if backdrop == fmt.tprintf("%v", win.Backdrop.Acrylic) {
+				settings.backdrop = win.Backdrop.Acrylic
+			} else if backdrop == fmt.tprintf("%v", win.Backdrop.Tabbed) {
+				settings.backdrop = win.Backdrop.Tabbed
+			} else do ok = false
+		}
+		{
+			performance_map := ini_map["Performance"]
+			
+			max_fps_when_unfocussed := performance_map["max_fps_when_unfocussed"]
+			max_fps, parse_ok := strconv.parse_i64(max_fps_when_unfocussed)
+			if max_fps == 0 do max_fps = max(1, default_settings.max_fps_when_unfocused)
+			if parse_ok do settings.max_fps_when_unfocused = max_fps
+			else do ok = false
+		}
+		{
+			audio_map := ini_map["Audio"]
+			
+			audio_volume := audio_map["volume"]
+			volume, parse_ok := strconv.parse_i64(audio_volume)
+			volume = clamp(volume, 0, 100)
+			if parse_ok do settings.volume = volume
+			else do ok = false
+		}
 	} else do ok = false;
 
 	return settings, ok
@@ -95,6 +110,9 @@ save_settings :: proc(settings: Settings) {
 	
 	fmt.sbprintln(&builder, "\n[Performance]")
 	fmt.sbprintfln(&builder, "max_fps_when_unfocussed=%v", settings.max_fps_when_unfocused)
+	
+	fmt.sbprintln(&builder, "\n[Audio]")
+	fmt.sbprintfln(&builder, "volume=%v", clamp(settings.volume, 0, 100))
 
 	os.make_directory_all(os.dir(path_to_settings_directory()))
 	file_error := os.write_entire_file_from_string(path_to_settings(), strings.to_string(builder))
