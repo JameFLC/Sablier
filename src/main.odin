@@ -17,8 +17,8 @@ import "win"
 TRACY_ENABLE :: #config(TRACY_ENABLE, false)
 import "tracy"
 
-g_settings : Settings
-g_presets : Presets
+g_settings: Settings
+g_presets: Presets
 
 // Used when the GUI is fading in
 g_gui_fade_tween: tween.Tween 
@@ -169,6 +169,7 @@ main :: proc() {
 			win.set_key(&window.keyboard[.Enter], win.is_key_down(hwnd, win32.VK_RETURN))
 			win.set_key(&window.keyboard[.Space], win.is_key_down(hwnd, win32.VK_SPACE))
 			win.set_key(&window.keyboard[.R],     win.is_key_down(hwnd, win32.VK_R))
+			win.set_key(&window.keyboard[.H],     win.is_key_down(hwnd, win32.VK_H))
 			win.set_key(&window.keyboard[.Back],  win.is_key_down(hwnd, win32.VK_BACK))
 
 			is_zero_down  := win.is_key_down(hwnd, win32.VK_0) || win.is_key_down(hwnd, win32.VK_NUMPAD0)
@@ -242,6 +243,8 @@ main :: proc() {
 		}
 	}
 
+	create_user_manual_if_non_existant()
+
 	msg: win32.MSG
 	outer: for  {
 		tracy.ZoneN("Win Loop")
@@ -300,6 +303,9 @@ update :: proc(
 	// - Language feature missues
 	// - Remove "smart" code
 	// - Remove the tiny overlap when hovering numbers in the edit box
+	// TODO: Make it so when the timer is set from zero it acts like a stopwatch ?
+	// TODO: Look into the icon in the title bar being on the wrong screen in some scenarios
+	// TODO: Make the top level window toggle happen only when the app state changes at it can mess with powertoys 'always on top'
 
 	should_save := false
 	// Preset handling
@@ -354,6 +360,8 @@ update :: proc(
 			if .Click in keyboard[.F8] do state.duration = g_presets.duration_8
 		}
 	}
+
+	if .Click in keyboard[.H] do win.open_directory_at(path_to_settings_directory())
 
 	app_update(state, mouse, keyboard, theme_changed, should_save)
 

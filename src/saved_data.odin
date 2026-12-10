@@ -1,7 +1,6 @@
 package main
 
-import "core:math"
-import "core:sys/android"
+import "core:bytes"
 import "core:strconv"
 import "core:time"
 import "core:os"
@@ -15,7 +14,7 @@ import "win"
 //// Settings
 
 Settings :: struct {
-	// Apearance
+	// Appearance
 	theme:                  win.Theme,
 	backdrop:               win.Backdrop,
 	// Performance
@@ -54,8 +53,8 @@ load_settings :: proc(default_settings: Settings = {theme = .System, backdrop = 
 
 	if error == nil {
 		{
-			apearance_map := ini_map["Apearance"]
-			theme := apearance_map["theme"]
+			appearance_map := ini_map["Appearance"]
+			theme := appearance_map["theme"]
 			if theme == fmt.tprintf("%v", win.Theme.System) {
 				settings.theme = win.Theme.System
 			} else if theme == fmt.tprintf("%v", win.Theme.Light) {
@@ -64,7 +63,7 @@ load_settings :: proc(default_settings: Settings = {theme = .System, backdrop = 
 				settings.theme = win.Theme.Dark
 			} else do ok = false
 
-			backdrop := apearance_map["backdrop"]
+			backdrop := appearance_map["backdrop"]
 			if backdrop == fmt.tprintf("%v", win.Backdrop.Auto) {
 				settings.backdrop = win.Backdrop.Auto
 			} else if backdrop == fmt.tprintf("%v", win.Backdrop.None) {
@@ -104,7 +103,7 @@ save_settings :: proc(settings: Settings) {
 	builder, error := strings.builder_make(context.temp_allocator)
 
 	fmt.sbprint(&builder, "; Settings file for Sablier\n\n")
-	fmt.sbprintln(&builder, "[Apearance]")
+	fmt.sbprintln(&builder, "[Appearance]")
 	fmt.sbprintfln(&builder, "theme=%v", settings.theme)
 	fmt.sbprintfln(&builder, "backdrop=%v", settings.backdrop)
 	
@@ -162,15 +161,15 @@ load_presets :: proc () -> (presets: Presets, ok: bool) {
 	}
 
 	if error == nil {
-		apearance_map := ini_map["Durations"]
-		d1, d1_ok := parse_duration(apearance_map["f1"])
-		d2, d2_ok := parse_duration(apearance_map["f2"])
-		d3, d3_ok := parse_duration(apearance_map["f3"])
-		d4, d4_ok := parse_duration(apearance_map["f4"])
-		d5, d5_ok := parse_duration(apearance_map["f5"])
-		d6, d6_ok := parse_duration(apearance_map["f6"])
-		d7, d7_ok := parse_duration(apearance_map["f7"])
-		d8, d8_ok := parse_duration(apearance_map["f8"])
+		appearance_map := ini_map["Durations"]
+		d1, d1_ok := parse_duration(appearance_map["f1"])
+		d2, d2_ok := parse_duration(appearance_map["f2"])
+		d3, d3_ok := parse_duration(appearance_map["f3"])
+		d4, d4_ok := parse_duration(appearance_map["f4"])
+		d5, d5_ok := parse_duration(appearance_map["f5"])
+		d6, d6_ok := parse_duration(appearance_map["f6"])
+		d7, d7_ok := parse_duration(appearance_map["f7"])
+		d8, d8_ok := parse_duration(appearance_map["f8"])
 		if d1_ok do presets.duration_1 = d1
 		if d2_ok do presets.duration_2 = d2
 		if d3_ok do presets.duration_3 = d3
@@ -215,4 +214,31 @@ save_presets :: proc(presets: Presets) {
 
 	os.make_directory_all(os.dir(path_to_settings_directory()))
 	file_error := os.write_entire_file_from_string(path_to_presets(), strings.to_string(builder))
+}
+
+path_to_user_manual :: proc () -> string {
+	roaming_path := os.get_env_alloc("APPDATA", context.temp_allocator)
+	builder , error := strings.builder_make(context.temp_allocator)
+	fmt.sbprintf(&builder, "%v/SablierTimer/using_sablier.md", roaming_path)
+	return strings.to_string(builder)
+}
+
+create_user_manual_if_non_existant :: proc() {
+	os.make_directory_all(os.dir(path_to_settings_directory()))
+	user_manual_path := path_to_user_manual()
+	
+	user_manual_text := #load("../res/using_sablier.md")
+	
+	should_create_file := true
+
+	if os.is_file(user_manual_path) {
+		existing_user_manual_text, read_error := os.read_entire_file(user_manual_path, context.temp_allocator)
+		if read_error != nil {
+			if bytes.equal(user_manual_text, existing_user_manual_text) do should_create_file = false
+		}
+	}
+
+	if should_create_file {
+		_ = os.write_entire_file_from_bytes(user_manual_path, #load("../res/using_sablier.md"))
+	}
 }

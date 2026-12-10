@@ -173,7 +173,7 @@ App_State :: struct {
 	// Animation state
 	theme_tween:                 tween.Tween, // Handles the transition between light and dark theme
 	theme_icon_tween:            tween.Tween, // Handles the visibility of the theme icon
-	save_icon_tween:            tween.Tween, // Handles the visibility of the save icon
+	save_icon_tween:             tween.Tween, // Handles the visibility of the save icon
 	pause_progress_color_tween:  tween.Tween, // Handles the progress bar color when the timer is running or paused
 	over_background_alpha_tween: tween.Tween, // Handles the visibility of the animated gradient background when the timer is finished
 	timer_transform_tween:       tween.Tween, // Handles the position of the main clock / edit box

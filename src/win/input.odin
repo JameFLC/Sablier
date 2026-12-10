@@ -27,6 +27,7 @@ Keyboard_Command :: enum {
 	Enter,
 	Space,
 	R,
+	H,
 	Back,
 	//
 	Zero,
