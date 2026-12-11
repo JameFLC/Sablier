@@ -26,23 +26,20 @@ Settings :: struct {
 // TODO: There is strings:concat that seems a bit cleaner to use rather that a full string builder
 path_to_settings :: proc () -> string {
 	roaming_path := os.get_env_alloc("APPDATA", context.temp_allocator)
-	builder , error := strings.builder_make(context.temp_allocator)
-	fmt.sbprintf(&builder, "%v/SablierTimer/settings.ini", roaming_path)
-	return strings.to_string(builder)
+	path := fmt.tprintf("%v/SablierTimer/settings.ini", roaming_path)
+	return path
 }
 
 path_to_presets :: proc () -> string {
 	roaming_path := os.get_env_alloc("APPDATA", context.temp_allocator)
-	builder , error := strings.builder_make(context.temp_allocator)
-	fmt.sbprintf(&builder, "%v/SablierTimer/presets.ini", roaming_path)
-	return strings.to_string(builder)
+	path := fmt.tprintf("%v/SablierTimer/presets.ini", roaming_path)
+	return path
 }
 
 path_to_settings_directory :: proc () -> string {
 	roaming_path := os.get_env_alloc("APPDATA", context.temp_allocator)
-	builder , error := strings.builder_make(context.temp_allocator)
-	fmt.sbprintf(&builder, "%v/SablierTimer/", roaming_path)
-	return strings.to_string(builder)
+	path := fmt.tprintf("%v/SablierTimer/", roaming_path)
+	return path
 }
 
 load_settings :: proc(default_settings: Settings = {theme = .System, backdrop = .Mica, max_fps_when_unfocused = 30, volume = 100}) -> (settings: Settings, ok: bool) {
@@ -100,21 +97,28 @@ load_settings :: proc(default_settings: Settings = {theme = .System, backdrop = 
 }
 
 save_settings :: proc(settings: Settings) {
-	builder, error := strings.builder_make(context.temp_allocator)
+	text := fmt.tprintf("""
+		; Settings file for Sablier
+		[Appearance]
+		theme=%v
+		backdrop=%v
 
-	fmt.sbprint(&builder, "; Settings file for Sablier\n\n")
-	fmt.sbprintln(&builder, "[Appearance]")
-	fmt.sbprintfln(&builder, "theme=%v", settings.theme)
-	fmt.sbprintfln(&builder, "backdrop=%v", settings.backdrop)
-	
-	fmt.sbprintln(&builder, "\n[Performance]")
-	fmt.sbprintfln(&builder, "max_fps_when_unfocussed=%v", settings.max_fps_when_unfocused)
-	
-	fmt.sbprintln(&builder, "\n[Audio]")
-	fmt.sbprintfln(&builder, "volume=%v", clamp(settings.volume, 0, 100))
+		[Performance]
+		; Default is 30, can go as low as 1 fps to save resources
+		max_fps_when_unfocussed=%v
+
+		[Audio]
+		; Default is 100, can go from 0 to 100
+		volume=%v
+		""",
+		settings.theme,
+		settings.backdrop,
+		settings.max_fps_when_unfocused,
+		clamp(settings.volume, 0, 100)
+	)
 
 	os.make_directory_all(os.dir(path_to_settings_directory()))
-	file_error := os.write_entire_file_from_string(path_to_settings(), strings.to_string(builder))
+	file_error := os.write_entire_file_from_string(path_to_settings(), text)
 }
 
 Presets :: struct {
@@ -184,15 +188,9 @@ load_presets :: proc () -> (presets: Presets, ok: bool) {
 }
 
 save_presets :: proc(presets: Presets) {
-	builder, error := strings.builder_make(context.temp_allocator)
-
-	fmt.sbprint(&builder, "; Presets file for Sablier\n\n")
-	fmt.sbprintln(&builder, "[Durations]")
-
 	format_duration :: proc(duration: time.Duration) -> string {
-		builder, error := strings.builder_make(context.temp_allocator)
 		formated := formated_from_duration(duration)
-		fmt.sbprintf(&builder, "%v%v:%v%v:%v%v",
+		text := fmt.tprintf("%v%v:%v%v:%v%v",
 			number_from_key(formated.h1),
 			number_from_key(formated.h0),
 			number_from_key(formated.m1),
@@ -200,27 +198,39 @@ save_presets :: proc(presets: Presets) {
 			number_from_key(formated.s1),
 			number_from_key(formated.s0),
 		)
-		return strings.to_string(builder)
+		return text
 	}
 
-	fmt.sbprintfln(&builder, "f1=%v", format_duration(presets.duration_1))
-	fmt.sbprintfln(&builder, "f2=%v", format_duration(presets.duration_2))
-	fmt.sbprintfln(&builder, "f3=%v", format_duration(presets.duration_3))
-	fmt.sbprintfln(&builder, "f4=%v", format_duration(presets.duration_4))
-	fmt.sbprintfln(&builder, "f5=%v", format_duration(presets.duration_5))
-	fmt.sbprintfln(&builder, "f6=%v", format_duration(presets.duration_6))
-	fmt.sbprintfln(&builder, "f7=%v", format_duration(presets.duration_7))
-	fmt.sbprintfln(&builder, "f8=%v", format_duration(presets.duration_8))
+	text := fmt.tprintf("""
+		; Presets file for Sablier
+		[Durations]
+		f1=%v
+		f2=%v
+		f3=%v
+		f4=%v
+		f5=%v
+		f6=%v
+		f7=%v
+		f8=%v
+		""",
+		format_duration(presets.duration_1),
+		format_duration(presets.duration_2),
+		format_duration(presets.duration_3),
+		format_duration(presets.duration_4),
+		format_duration(presets.duration_5),
+		format_duration(presets.duration_6),
+		format_duration(presets.duration_7),
+		format_duration(presets.duration_8),
+	)
 
 	os.make_directory_all(os.dir(path_to_settings_directory()))
-	file_error := os.write_entire_file_from_string(path_to_presets(), strings.to_string(builder))
+	file_error := os.write_entire_file_from_string(path_to_presets(), text)
 }
 
 path_to_user_manual :: proc () -> string {
 	roaming_path := os.get_env_alloc("APPDATA", context.temp_allocator)
-	builder , error := strings.builder_make(context.temp_allocator)
-	fmt.sbprintf(&builder, "%v/SablierTimer/using_sablier.md", roaming_path)
-	return strings.to_string(builder)
+	text := fmt.tprintf("%v/SablierTimer/using_sablier.md", roaming_path)
+	return text
 }
 
 create_user_manual_if_non_existant :: proc() {
