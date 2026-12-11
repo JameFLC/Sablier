@@ -330,11 +330,10 @@ is_system_dark_mode :: proc "contextless" () -> bool {
 	return light == 0
 }
 
-mouse_position :: proc(window: ^Window) -> Vec2i {
-	window_lock_scope(window)
+mouse_position :: proc(hwnd: win32.HWND) -> Vec2i {
 	pos: win32.POINT
 	win32.GetCursorPos(&pos)
-	win32.ScreenToClient(window.hwnd, &pos)
+	win32.ScreenToClient(hwnd, &pos)
 
 	return {int(pos.x), int(pos.y)}
 }

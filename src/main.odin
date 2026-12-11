@@ -133,7 +133,7 @@ main :: proc() {
 
 			if win.window_lock_scope(window) {
 				quit_now = should_quit^
-				
+
 				if quit_now == true{
 					break
 				}
@@ -141,13 +141,12 @@ main :: proc() {
 				// Throtlling
 				if !win.is_window_focused(hwnd) {
 					max_fps := g_settings.max_fps_when_unfocused
-					
-					unfocussed_dt := time.Second / time.Duration(max_fps)
-					
+
 					previous_time := current_time
 					current_time = time.now()
 					dt := time.diff(previous_time, current_time)
-					
+
+					unfocussed_dt := time.Second / time.Duration(max_fps)
 					if dt < unfocussed_dt {
 						time_to_sleep := unfocussed_dt - dt
 						time.sleep(time_to_sleep)
@@ -197,7 +196,7 @@ main :: proc() {
 				win.set_key(&window.keyboard[.F7],  win.is_key_down(hwnd, win32.VK_F7))
 				win.set_key(&window.keyboard[.F8],  win.is_key_down(hwnd, win32.VK_F8))
 				
-				window.mouse.pos = win.mouse_position(window)
+				window.mouse.pos = win.mouse_position(hwnd)
 				win.set_key(&window.mouse.button_left, win.is_key_down(hwnd, win32.VK_LBUTTON))
 				win.set_key(&window.mouse.button_right, win.is_key_down(hwnd, win32.VK_RBUTTON))
 
