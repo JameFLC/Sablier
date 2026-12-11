@@ -124,7 +124,6 @@ window_proc :: proc "stdcall" (
 		window.hwnd = hwnd
 		win32.SetWindowLongPtrW(hwnd, win32.GWLP_USERDATA, cast(win32.LONG_PTR)uintptr(window))
 		return 1
-
 	case win32.WM_CREATE:
 		rect: win32.RECT; win32.GetClientRect(window.hwnd, &rect)
 		renderer, succeded := make_renderer(window, {int(rect.right), int(rect.bottom)})
@@ -145,7 +144,6 @@ window_proc :: proc "stdcall" (
 		apply_theme(window)
 		apply_backdrop(window)
 		recalculate_size(hwnd)
-
 	case win32.WM_NCCALCSIZE:
 		if window.titlebar == .Normal do return win32.DefWindowProcW(hwnd, msg, w_param, l_param)
 
@@ -166,88 +164,12 @@ window_proc :: proc "stdcall" (
 		if is_window_maximized(hwnd) do client.top += frame.y + padding
 
 		return 0
-
-	case win32.WM_NCHITTEST:
-		hit := win32.DefWindowProcW(hwnd, msg, w_param, l_param)
-		if window.titlebar == .Normal do return hit
-
-		switch hit {
-		case win32.HTNOWHERE:
-			fallthrough
-		case win32.HTLEFT:
-			fallthrough
-		case win32.HTRIGHT:
-			fallthrough
-		case win32.HTTOPLEFT:
-			fallthrough
-		case win32.HTTOP:
-			fallthrough
-		case win32.HTTOPRIGHT:
-			fallthrough
-		case win32.HTBOTTOMLEFT:
-			fallthrough
-		case win32.HTBOTTOM:
-			fallthrough
-		case win32.HTBOTTOMRIGHT:
-			return hit
-		}
-
-		cursor_in_screen := win32.POINT {
-			x = win32.GET_X_LPARAM(l_param),
-			y = win32.GET_Y_LPARAM(l_param),
-		}
-		cursor_in_client := cursor_in_screen
-		win32.ScreenToClient(hwnd, &cursor_in_client)
-
-		// TODO: Handle HTMAXBUTTON to handle the snap layout flyout
-		// TODO: Handle the pixel where the user can still press the close button -> no caption no problem ?
-		dpi := win32.GetDpiForWindow(hwnd)
-		frame_y := win32.GetSystemMetricsForDpi(win32.SM_CYFRAME, dpi)
-		padding := win32.GetSystemMetricsForDpi(win32.SM_CXPADDEDBORDER, dpi)
-
-		if !is_window_maximized(hwnd) && 0 <= cursor_in_client.y && cursor_in_client.y < frame_y + padding do return win32.HTTOP
-		if 0 <= cursor_in_client.y && cursor_in_client.y < frame_y + cast(i32)titlebar_height(hwnd) do return win32.HTCAPTION
-
-		return win32.HTCLIENT
-
 	case win32.WM_KEYDOWN:
 		if w_param == win32.VK_T {
-			switch window.theme {
-			case .System:
-				window.theme = .Light
-			case .Light:
-				window.theme = .Dark
-			case .Dark:
-				window.theme = .System
-			}
-
-			window.backdrop = .Mica
-			apply_theme(window)
-
-			recalculate_size(hwnd)
+			cycle_theme(window)
 		}
-
 		if w_param == win32.VK_B {
-			switch window.backdrop {
-			case .Auto:
-				window.backdrop = .None
-			case .None:
-				window.backdrop = .Mica
-			case .Mica:
-				window.backdrop = .Acrylic
-			case .Acrylic:
-				window.backdrop = .Tabbed
-			case .Tabbed:
-				window.backdrop = .None
-			}
-			apply_backdrop(window)
-		}
-
-		if w_param == win32.VK_END {
-			// new_titlebar := TitleBar.Normal if window.titlebar == .Custom else TitleBar.Custom
-			// set_custom_title_bar(window, new_titlebar)
-
-			// recalculate_size(hwnd)
+			cycle_backdrop(window)
 		}
 	case win32.WM_SETTINGCHANGE:
 		if window.theme == .System {
@@ -276,7 +198,6 @@ window_proc :: proc "stdcall" (
 				apply_theme(window)
 			}
 		}
-
 	case win32.WM_PAINT:
 		// We still have to satisfy the update region even though the pixels come
 		// from DirectComposition, or Windows would send WM_PAINT forever.
@@ -287,11 +208,9 @@ window_proc :: proc "stdcall" (
 		}
 		win32.EndPaint(hwnd, &ps)
 		return win32.DefWindowProcW(hwnd, msg, w_param, l_param)
-
 	case win32.WM_SIZE:
 		width, height := client_size(window.hwnd)
 		resize_renderer(window.renderer, {width, height})
-
 	case win32.WM_DESTROY:
 		win32.PostQuitMessage(0)
 	case:
@@ -319,11 +238,19 @@ apply_theme :: proc "contextless" (window: ^Window) {
 			size_of(dark_flag),
 		)
 	}
-
-	recalculate_size(window.hwnd)
-	win32.InvalidateRect(window.hwnd, nil, false)
 }
 
+cycle_theme :: proc "contextless" (window: ^Window) {
+	switch window.theme {
+		case .System:
+			window.theme = .Light
+		case .Light:
+			window.theme = .Dark
+		case .Dark:
+			window.theme = .System
+	}
+	apply_theme(window)
+}
 
 apply_backdrop :: proc "contextless" (window: ^Window) {
 	content_margin := win32.MARGINS{-1, -1, -1, -1}
@@ -346,8 +273,22 @@ apply_backdrop :: proc "contextless" (window: ^Window) {
 			hr = win32.DwmSetWindowAttribute(window.hwnd, u32(DWM_MICA_EFFECT), &off, size_of(off))
 		}
 	}
+}
 
-	win32.InvalidateRect(window.hwnd, nil, false)
+cycle_backdrop :: proc "contextless" (window: ^Window) {
+	switch window.backdrop {
+	case .Auto:
+		window.backdrop = .None
+	case .None:
+		window.backdrop = .Mica
+	case .Mica:
+		window.backdrop = .Acrylic
+	case .Acrylic:
+		window.backdrop = .Tabbed
+	case .Tabbed:
+		window.backdrop = .None
+	}
+	apply_backdrop(window)
 }
 
 recalculate_size :: proc "contextless" (hwnd: win32.HWND) {
@@ -377,13 +318,6 @@ is_window_maximized :: proc "contextless" (hwnd: win32.HWND) -> bool {
 	return get_window_placement(hwnd).showCmd == win32.UINT(win32.SW_SHOWMAXIMIZED)
 }
 
-titlebar_height :: proc "contextless" (hwnd: win32.HWND) -> int {
-	dpi := win32.GetDpiForWindow(hwnd)
-	TITLE_BAR_HEIGHT :: 32
-
-	return int(TITLE_BAR_HEIGHT * (f32(dpi) / 96))
-}
-
 client_size :: proc "contextless" (hwnd: win32.HWND) -> (width, height: int) {
 	rect: win32.RECT
 	win32.GetClientRect(hwnd, &rect)
@@ -392,20 +326,6 @@ client_size :: proc "contextless" (hwnd: win32.HWND) -> (width, height: int) {
 	height = int(rect.bottom - rect.top)
 
 	return
-}
-
-set_custom_title_bar :: proc "contextless" (window: ^Window, titlebar: TitleBar) {
-	window.titlebar = titlebar
-
-	style := cast(win32.UINT)win32.GetWindowLongW(window.hwnd, win32.GWL_STYLE)
-	if titlebar == .Custom {
-		style &= ~win32.WS_CAPTION
-	} else {
-		style |= win32.WS_CAPTION
-	}
-
-	win32.SetWindowLongW(window.hwnd, win32.GWL_STYLE, i32(style))
-	recalculate_size(window.hwnd)
 }
 
 is_system_dark_mode :: proc "contextless" (hwnd: win32.HWND) -> bool {
