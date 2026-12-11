@@ -124,7 +124,7 @@ main :: proc() {
 
 		current_time := time.now()
 		previous_time := current_time
-
+		duration_waited: time.Duration // How long did the app sleep during throttle
 		for {
 			defer free_all(context.temp_allocator)
 			defer tracy.FrameMark();
@@ -138,19 +138,33 @@ main :: proc() {
 					break
 				}
 				hwnd := window.hwnd
+
 				// Throtlling
 				if !win.is_window_focused(hwnd) {
 					max_fps := g_settings.max_fps_when_unfocused
 
 					previous_time := current_time
 					current_time = time.now()
-					dt := time.diff(previous_time, current_time)
 
 					unfocussed_dt := time.Second / time.Duration(max_fps)
-					if dt < unfocussed_dt {
-						time_to_sleep := unfocussed_dt - dt
-						time.sleep(time_to_sleep)
-					}
+					if win.is_window_minimized(window.hwnd) do unfocussed_dt = time.Second
+
+					remaining_time := app_remaining_time(state)
+					duration_before_next_second_in_countdown := remaining_time %% time.Second
+					if duration_before_next_second_in_countdown == 0 do duration_before_next_second_in_countdown = time.Second
+					
+					last_frame_dt := time.diff(previous_time, current_time) - duration_waited
+					duration_until_next_throttled_update := unfocussed_dt - last_frame_dt
+
+					duration_to_sleep := min(duration_before_next_second_in_countdown, duration_until_next_throttled_update)
+					
+					win.window_unlock(window) // Get out of the locked scope while the app is not doing anything since we dont need to read any access while waiting
+					start_wait_time := time.now()
+					win.window_sleep_until_timeout_or_wake(window, duration_to_sleep)
+					duration_waited = time.since(start_wait_time)
+					win.window_lock(window) // But get back in the locked scope for proper sync when updating the Window data
+				} else {
+					duration_waited = 0
 				}
 				
 				win.set_key(&window.keyboard[.Shift], win.is_key_down(hwnd, win32.VK_SHIFT))

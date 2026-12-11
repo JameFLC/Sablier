@@ -1,5 +1,6 @@
 package win
 
+import "core:time"
 import "base:runtime"
 import "core:fmt"
 import "core:strings"
@@ -32,13 +33,17 @@ Creation_Flag :: enum {
 Creation_Flags :: bit_set[Creation_Flag]
 
 Window :: struct {
-	mutex:    sync.Recursive_Mutex,
-	hwnd:     win32.HWND,
-	theme:    Theme,
-	backdrop: Backdrop,
-	renderer: ^Renderer,
-	mouse:    Mouse,
-	keyboard: Keyboard,
+	// Mutex used to guard access to the regular data of the window
+	data_mutex:   sync.Recursive_Mutex,
+	hwnd:           win32.HWND,
+	theme:          Theme,
+	backdrop:       Backdrop,
+	renderer:       ^Renderer,
+	mouse:          Mouse,
+	keyboard:       Keyboard,
+	// App throttle control (put since it is accessible from both the app thread and the window thread)
+	throttle_mutex: sync.Mutex,
+	throttle_cond:  sync.Cond,
 }
 
 ////////////////////////////////////////////////////////////////////////////////
@@ -103,18 +108,37 @@ window_make :: proc(
 }
 
 window_lock :: proc "contextless" (window: ^Window) {
-	sync.recursive_mutex_lock(&window.mutex)
+	sync.recursive_mutex_lock(&window.data_mutex)
 }
 
 window_unlock :: proc "contextless" (window: ^Window) {
-	sync.recursive_mutex_unlock(&window.mutex)
+	sync.recursive_mutex_unlock(&window.data_mutex)
 }
 
+// Window lock guard
 @(deferred_in=window_unlock)
 window_lock_scope :: proc "contextless" (window: ^Window) -> bool {
 	window_lock(window)
 	return true
 }
+
+window_wake :: proc "contextless" (window: ^Window) {
+	sync.mutex_lock(&window.throttle_mutex)
+	sync.cond_broadcast(&window.throttle_cond)
+	sync.mutex_unlock(&window.throttle_mutex)
+}
+
+window_sleep_until_timeout_or_wake :: proc "contextless" (window: ^Window, duration: time.Duration) {
+	sync.mutex_lock(&window.throttle_mutex)
+	defer sync.mutex_unlock(&window.throttle_mutex)
+
+	_ = sync.cond_wait_with_timeout(
+		&window.throttle_cond,
+		&window.throttle_mutex,
+		duration,
+	)
+}
+
 
 window_proc :: proc "stdcall" (
 	hwnd: win32.HWND,
@@ -190,6 +214,10 @@ window_proc :: proc "stdcall" (
 	case win32.WM_SIZE:
 		width, height := client_size(window.hwnd)
 		resize_renderer(window.renderer, {width, height})
+		// Force an update and redraw when the app get out of the task bar
+		if w_param != win32.SIZE_MINIMIZED {
+			window_wake(window)
+		}
 	case win32.WM_DESTROY:
 		win32.PostQuitMessage(0)
 	case:
@@ -356,4 +384,8 @@ set_window_on_top :: proc(hwnd: win32.HWND, on_top: bool) {
 
 is_window_focused :: proc(hwnd: win32.HWND) -> bool {
 	return win32.GetForegroundWindow() == hwnd
+}
+
+is_window_minimized :: proc(hwnd: win32.HWND) -> bool {
+	return bool(win32.IsIconic(hwnd))
 }
