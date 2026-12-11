@@ -2,7 +2,6 @@ package main
 
 import "core:time"
 import "core:math/ease"
-import "core:sync"
 import "core:thread"
 import "base:runtime"
 import "core:fmt"
@@ -18,7 +17,7 @@ TRACY_ENABLE :: #config(TRACY_ENABLE, false)
 import "tracy"
 
 g_settings: Settings
-g_presets: Presets
+g_presets:  Presets
 
 // Used when the GUI is fading in
 g_gui_fade_tween: tween.Tween 
@@ -41,12 +40,14 @@ main :: proc() {
 	}
 
 	tracy.SetThreadName("main");
-	// Profile heap allocations with Tracy for this context.
-	context.allocator = tracy.MakeProfiledAllocator(
-		self              = &tracy.ProfiledAllocatorData{},
-		callstack_size    = 5,
-		backing_allocator = context.allocator,
-	)
+	when TRACY_ENABLE {
+		// Profile heap allocations with Tracy for this context.
+		context.allocator = tracy.MakeProfiledAllocator(
+			self              = &tracy.ProfiledAllocatorData{},
+			callstack_size    = 5,
+			backing_allocator = context.allocator,
+		)
+	}
 
 	g_settings, _ = load_settings()
 	save_settings(g_settings)
@@ -296,9 +297,6 @@ update :: proc(
 
 	state.window_size = Vec2(renderer.size)
 
-	// TODO: Optimize the app
-	// - Stop rendering when the window is not visible (minimized)
-	// TODO: Cleanup this mess
 	// TODO: Make it so when the timer is set from zero it acts like a stopwatch ?
 	// TODO: Look into the icon in the title bar being on the wrong screen in some scenarios
 	// TODO: Make the top level window toggle happen only when the app state changes at it can mess with powertoys 'always on top'
