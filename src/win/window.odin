@@ -3,8 +3,10 @@ package win
 import "base:runtime"
 import "core:fmt"
 import "core:strings"
-import win32 "core:sys/windows"
+import "core:sync"
 import "core:unicode/utf16"
+
+import win32 "core:sys/windows"
 
 ////////////////////////////////////////////////////////////////////////////////
 //// Types
@@ -23,11 +25,6 @@ Backdrop :: enum i32 {
 	Tabbed  = 4, // DWMSBT_TABBEDWINDOW    - Alt Mica
 }
 
-TitleBar :: enum i32 {
-	Normal,
-	Custom,
-}
-
 Creation_Flag :: enum {
 	NoResize,
 	NoMinimize,
@@ -35,8 +32,8 @@ Creation_Flag :: enum {
 Creation_Flags :: bit_set[Creation_Flag]
 
 Window :: struct {
+	mutex:    sync.Recursive_Mutex,
 	hwnd:     win32.HWND,
-	titlebar: TitleBar,
 	theme:    Theme,
 	backdrop: Backdrop,
 	renderer: ^Renderer,
@@ -52,7 +49,6 @@ window_make :: proc(
 	name: string,
 	width, height: i32,
 	flags: Creation_Flags = {},
-	titlebar: TitleBar = .Normal,
 	theme: Theme = .System,
 	backdrop: Backdrop = .Auto,
 ) -> (
@@ -64,7 +60,6 @@ window_make :: proc(
 	if name == "" do return
 
 	window = new(Window)
-	window.titlebar = titlebar
 	window.theme = theme
 	window.backdrop = backdrop
 
@@ -107,6 +102,20 @@ window_make :: proc(
 	return
 }
 
+window_lock :: proc "contextless" (window: ^Window) {
+	sync.recursive_mutex_lock(&window.mutex)
+}
+
+window_unlock :: proc "contextless" (window: ^Window) {
+	sync.recursive_mutex_unlock(&window.mutex)
+}
+
+@(deferred_in=window_unlock)
+window_lock_scope :: proc "contextless" (window: ^Window) -> bool {
+	window_lock(window)
+	return true
+}
+
 window_proc :: proc "stdcall" (
 	hwnd: win32.HWND,
 	msg: win32.UINT,
@@ -144,26 +153,6 @@ window_proc :: proc "stdcall" (
 		apply_theme(window)
 		apply_backdrop(window)
 		recalculate_size(hwnd)
-	case win32.WM_NCCALCSIZE:
-		if window.titlebar == .Normal do return win32.DefWindowProcW(hwnd, msg, w_param, l_param)
-
-		dpi := win32.GetDpiForWindow(hwnd)
-		frame: struct {
-			x, y: i32,
-		} = {
-			x = win32.GetSystemMetricsForDpi(win32.SM_CXFRAME, dpi),
-			y = win32.GetSystemMetricsForDpi(win32.SM_CYFRAME, dpi),
-		}
-		padding := win32.GetSystemMetricsForDpi(win32.SM_CXPADDEDBORDER, dpi)
-		params := cast(^win32.NCCALCSIZE_PARAMS)uintptr(l_param)
-		client := &params.rgrc[0]
-		client.left += frame.x + padding
-		client.right -= frame.x + padding
-		client.bottom -= frame.y + padding
-
-		if is_window_maximized(hwnd) do client.top += frame.y + padding
-
-		return 0
 	case win32.WM_KEYDOWN:
 		if w_param == win32.VK_T {
 			cycle_theme(window)
@@ -198,16 +187,6 @@ window_proc :: proc "stdcall" (
 				apply_theme(window)
 			}
 		}
-	case win32.WM_PAINT:
-		// We still have to satisfy the update region even though the pixels come
-		// from DirectComposition, or Windows would send WM_PAINT forever.
-
-		ps: win32.PAINTSTRUCT
-		win32.BeginPaint(hwnd, &ps)
-		{
-		}
-		win32.EndPaint(hwnd, &ps)
-		return win32.DefWindowProcW(hwnd, msg, w_param, l_param)
 	case win32.WM_SIZE:
 		width, height := client_size(window.hwnd)
 		resize_renderer(window.renderer, {width, height})
@@ -220,8 +199,9 @@ window_proc :: proc "stdcall" (
 }
 
 apply_theme :: proc "contextless" (window: ^Window) {
+	window_lock_scope(window)
 	dark_flag :=
-		win32.TRUE if window.theme == .Dark || (window.theme == .System && is_system_dark_mode(window.hwnd)) else win32.FALSE
+		win32.TRUE if window.theme == .Dark || (window.theme == .System && is_system_dark_mode()) else win32.FALSE
 	if win32.FAILED(
 		win32.DwmSetWindowAttribute(
 			window.hwnd,
@@ -241,6 +221,7 @@ apply_theme :: proc "contextless" (window: ^Window) {
 }
 
 cycle_theme :: proc "contextless" (window: ^Window) {
+	window_lock_scope(window)
 	switch window.theme {
 		case .System:
 			window.theme = .Light
@@ -253,6 +234,7 @@ cycle_theme :: proc "contextless" (window: ^Window) {
 }
 
 apply_backdrop :: proc "contextless" (window: ^Window) {
+	window_lock_scope(window)
 	content_margin := win32.MARGINS{-1, -1, -1, -1}
 	win32.DwmExtendFrameIntoClientArea(window.hwnd, &content_margin)
 
@@ -276,6 +258,7 @@ apply_backdrop :: proc "contextless" (window: ^Window) {
 }
 
 cycle_backdrop :: proc "contextless" (window: ^Window) {
+	window_lock_scope(window)
 	switch window.backdrop {
 	case .Auto:
 		window.backdrop = .None
@@ -328,7 +311,7 @@ client_size :: proc "contextless" (hwnd: win32.HWND) -> (width, height: int) {
 	return
 }
 
-is_system_dark_mode :: proc "contextless" (hwnd: win32.HWND) -> bool {
+is_system_dark_mode :: proc "contextless" () -> bool {
 	light: win32.DWORD = 1
 	size := cast(u32)size_of(light)
 	if win32.RegGetValueW(
@@ -347,7 +330,8 @@ is_system_dark_mode :: proc "contextless" (hwnd: win32.HWND) -> bool {
 	return light == 0
 }
 
-mouse_position :: proc(window: Window) -> Vec2i {
+mouse_position :: proc(window: ^Window) -> Vec2i {
+	window_lock_scope(window)
 	pos: win32.POINT
 	win32.GetCursorPos(&pos)
 	win32.ScreenToClient(window.hwnd, &pos)

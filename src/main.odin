@@ -66,7 +66,6 @@ main :: proc() {
 		i32(state.window_size.x),
 		i32(state.window_size.y + 32),
 		{.NoResize},
-		.Normal,
 		g_settings.theme,
 		g_settings.backdrop,
 	)
@@ -95,7 +94,6 @@ main :: proc() {
 		state : ^App_State,
 		ma_engine : ^ma.engine,
 		should_quit : ^bool,
-		mutex : sync.Mutex
 	}
 	thread_data := Thread_Data {
 		window = window,
@@ -119,7 +117,6 @@ main :: proc() {
 		state       := thread_data.state
 		ma_engine   := thread_data.ma_engine
 		should_quit := thread_data.should_quit
-		mutex       := &thread_data.mutex
 
 		// Graphics pipeline (everything is rendered in one go)
 		pipeline, pipeline_ok := win.init_pipeline(window.renderer)
@@ -131,85 +128,80 @@ main :: proc() {
 		for {
 			defer free_all(context.temp_allocator)
 			defer tracy.FrameMark();
-			sync.mutex_lock(mutex)
-			quit_now := should_quit^
-			sync.mutex_unlock(mutex)
+			quit_now: bool
+			theme_changed: bool
 
-			if quit_now == true{
-				break
-			}
-
-			hwnd := window.hwnd
-			
-			// Throtlling
-			if !win.is_window_focused(hwnd) {
-				sync.mutex_lock(mutex)
-				max_fps := g_settings.max_fps_when_unfocused
-				sync.mutex_unlock(mutex)
-
-				unfocussed_dt := time.Second / time.Duration(max_fps)
-
-				previous_time := current_time
-				current_time = time.now()
-				dt := time.diff(previous_time, current_time)
-
-				if dt < unfocussed_dt {
-					time_to_sleep := unfocussed_dt - dt
-					time.sleep(time_to_sleep)
+			if win.window_lock_scope(window) {
+				quit_now = should_quit^
+				
+				if quit_now == true{
+					break
 				}
-			}
+				hwnd := window.hwnd
+				// Throtlling
+				if !win.is_window_focused(hwnd) {
+					max_fps := g_settings.max_fps_when_unfocused
+					
+					unfocussed_dt := time.Second / time.Duration(max_fps)
+					
+					previous_time := current_time
+					current_time = time.now()
+					dt := time.diff(previous_time, current_time)
+					
+					if dt < unfocussed_dt {
+						time_to_sleep := unfocussed_dt - dt
+						time.sleep(time_to_sleep)
+					}
+				}
+				
+				win.set_key(&window.keyboard[.Shift], win.is_key_down(hwnd, win32.VK_SHIFT))
+				win.set_key(&window.keyboard[.Ctrl],  win.is_key_down(hwnd, win32.VK_CONTROL))
+				win.set_key(&window.keyboard[.Tab],   win.is_key_down(hwnd, win32.VK_TAB))
+				win.set_key(&window.keyboard[.Left],  win.is_key_down(hwnd, win32.VK_LEFT))
+				win.set_key(&window.keyboard[.Right], win.is_key_down(hwnd, win32.VK_RIGHT))
+				win.set_key(&window.keyboard[.Up],    win.is_key_down(hwnd, win32.VK_UP))
+				win.set_key(&window.keyboard[.Down],  win.is_key_down(hwnd, win32.VK_DOWN))
+				win.set_key(&window.keyboard[.Enter], win.is_key_down(hwnd, win32.VK_RETURN))
+				win.set_key(&window.keyboard[.Space], win.is_key_down(hwnd, win32.VK_SPACE))
+				win.set_key(&window.keyboard[.R],     win.is_key_down(hwnd, win32.VK_R))
+				win.set_key(&window.keyboard[.H],     win.is_key_down(hwnd, win32.VK_H))
+				win.set_key(&window.keyboard[.Back],  win.is_key_down(hwnd, win32.VK_BACK))
 
-			win.set_key(&window.keyboard[.Shift], win.is_key_down(hwnd, win32.VK_SHIFT))
-			win.set_key(&window.keyboard[.Ctrl],  win.is_key_down(hwnd, win32.VK_CONTROL))
-			win.set_key(&window.keyboard[.Tab],   win.is_key_down(hwnd, win32.VK_TAB))
-			win.set_key(&window.keyboard[.Left],  win.is_key_down(hwnd, win32.VK_LEFT))
-			win.set_key(&window.keyboard[.Right], win.is_key_down(hwnd, win32.VK_RIGHT))
-			win.set_key(&window.keyboard[.Up],    win.is_key_down(hwnd, win32.VK_UP))
-			win.set_key(&window.keyboard[.Down],  win.is_key_down(hwnd, win32.VK_DOWN))
-			win.set_key(&window.keyboard[.Enter], win.is_key_down(hwnd, win32.VK_RETURN))
-			win.set_key(&window.keyboard[.Space], win.is_key_down(hwnd, win32.VK_SPACE))
-			win.set_key(&window.keyboard[.R],     win.is_key_down(hwnd, win32.VK_R))
-			win.set_key(&window.keyboard[.H],     win.is_key_down(hwnd, win32.VK_H))
-			win.set_key(&window.keyboard[.Back],  win.is_key_down(hwnd, win32.VK_BACK))
+				is_zero_down  := win.is_key_down(hwnd, win32.VK_0) || win.is_key_down(hwnd, win32.VK_NUMPAD0)
+				win.set_key(&window.keyboard[.Zero],  is_zero_down)
+				is_one_down   := win.is_key_down(hwnd, win32.VK_1) || win.is_key_down(hwnd, win32.VK_NUMPAD1)
+				win.set_key(&window.keyboard[.One],   is_one_down)
+				is_two_down   := win.is_key_down(hwnd, win32.VK_2) || win.is_key_down(hwnd, win32.VK_NUMPAD2)
+				win.set_key(&window.keyboard[.Two],   is_two_down)
+				is_three_down := win.is_key_down(hwnd, win32.VK_3) || win.is_key_down(hwnd, win32.VK_NUMPAD3)
+				win.set_key(&window.keyboard[.Three], is_three_down)
+				is_four_down  := win.is_key_down(hwnd, win32.VK_4) || win.is_key_down(hwnd, win32.VK_NUMPAD4)
+				win.set_key(&window.keyboard[.Four],  is_four_down)
+				is_five_down  := win.is_key_down(hwnd, win32.VK_5) || win.is_key_down(hwnd, win32.VK_NUMPAD5)
+				win.set_key(&window.keyboard[.Five],  is_five_down)
+				is_six_down   := win.is_key_down(hwnd, win32.VK_6) || win.is_key_down(hwnd, win32.VK_NUMPAD6)
+				win.set_key(&window.keyboard[.Six],   is_six_down)
+				is_seven_down := win.is_key_down(hwnd, win32.VK_7) || win.is_key_down(hwnd, win32.VK_NUMPAD7)
+				win.set_key(&window.keyboard[.Seven], is_seven_down)
+				is_eight_down := win.is_key_down(hwnd, win32.VK_8) || win.is_key_down(hwnd, win32.VK_NUMPAD8)
+				win.set_key(&window.keyboard[.Eight], is_eight_down)
+				is_nine_down  := win.is_key_down(hwnd, win32.VK_9) || win.is_key_down(hwnd, win32.VK_NUMPAD9)
+				win.set_key(&window.keyboard[.Nine],  is_nine_down)
 
-			is_zero_down  := win.is_key_down(hwnd, win32.VK_0) || win.is_key_down(hwnd, win32.VK_NUMPAD0)
-			win.set_key(&window.keyboard[.Zero],  is_zero_down)
-			is_one_down   := win.is_key_down(hwnd, win32.VK_1) || win.is_key_down(hwnd, win32.VK_NUMPAD1)
-			win.set_key(&window.keyboard[.One],   is_one_down)
-			is_two_down   := win.is_key_down(hwnd, win32.VK_2) || win.is_key_down(hwnd, win32.VK_NUMPAD2)
-			win.set_key(&window.keyboard[.Two],   is_two_down)
-			is_three_down := win.is_key_down(hwnd, win32.VK_3) || win.is_key_down(hwnd, win32.VK_NUMPAD3)
-			win.set_key(&window.keyboard[.Three], is_three_down)
-			is_four_down  := win.is_key_down(hwnd, win32.VK_4) || win.is_key_down(hwnd, win32.VK_NUMPAD4)
-			win.set_key(&window.keyboard[.Four],  is_four_down)
-			is_five_down  := win.is_key_down(hwnd, win32.VK_5) || win.is_key_down(hwnd, win32.VK_NUMPAD5)
-			win.set_key(&window.keyboard[.Five],  is_five_down)
-			is_six_down   := win.is_key_down(hwnd, win32.VK_6) || win.is_key_down(hwnd, win32.VK_NUMPAD6)
-			win.set_key(&window.keyboard[.Six],   is_six_down)
-			is_seven_down := win.is_key_down(hwnd, win32.VK_7) || win.is_key_down(hwnd, win32.VK_NUMPAD7)
-			win.set_key(&window.keyboard[.Seven], is_seven_down)
-			is_eight_down := win.is_key_down(hwnd, win32.VK_8) || win.is_key_down(hwnd, win32.VK_NUMPAD8)
-			win.set_key(&window.keyboard[.Eight], is_eight_down)
-			is_nine_down  := win.is_key_down(hwnd, win32.VK_9) || win.is_key_down(hwnd, win32.VK_NUMPAD9)
-			win.set_key(&window.keyboard[.Nine],  is_nine_down)
+				win.set_key(&window.keyboard[.F1],  win.is_key_down(hwnd, win32.VK_F1))
+				win.set_key(&window.keyboard[.F2],  win.is_key_down(hwnd, win32.VK_F2))
+				win.set_key(&window.keyboard[.F3],  win.is_key_down(hwnd, win32.VK_F3))
+				win.set_key(&window.keyboard[.F4],  win.is_key_down(hwnd, win32.VK_F4))
+				win.set_key(&window.keyboard[.F5],  win.is_key_down(hwnd, win32.VK_F5))
+				win.set_key(&window.keyboard[.F6],  win.is_key_down(hwnd, win32.VK_F6))
+				win.set_key(&window.keyboard[.F7],  win.is_key_down(hwnd, win32.VK_F7))
+				win.set_key(&window.keyboard[.F8],  win.is_key_down(hwnd, win32.VK_F8))
+				
+				window.mouse.pos = win.mouse_position(window)
+				win.set_key(&window.mouse.button_left, win.is_key_down(hwnd, win32.VK_LBUTTON))
+				win.set_key(&window.mouse.button_right, win.is_key_down(hwnd, win32.VK_RBUTTON))
 
-			win.set_key(&window.keyboard[.F1],  win.is_key_down(hwnd, win32.VK_F1))
-			win.set_key(&window.keyboard[.F2],  win.is_key_down(hwnd, win32.VK_F2))
-			win.set_key(&window.keyboard[.F3],  win.is_key_down(hwnd, win32.VK_F3))
-			win.set_key(&window.keyboard[.F4],  win.is_key_down(hwnd, win32.VK_F4))
-			win.set_key(&window.keyboard[.F5],  win.is_key_down(hwnd, win32.VK_F5))
-			win.set_key(&window.keyboard[.F6],  win.is_key_down(hwnd, win32.VK_F6))
-			win.set_key(&window.keyboard[.F7],  win.is_key_down(hwnd, win32.VK_F7))
-			win.set_key(&window.keyboard[.F8],  win.is_key_down(hwnd, win32.VK_F8))
-		
-			window.mouse.pos = win.mouse_position(window^)
-			win.set_key(&window.mouse.button_left, win.is_key_down(hwnd, win32.VK_LBUTTON))
-			win.set_key(&window.mouse.button_right, win.is_key_down(hwnd, win32.VK_RBUTTON))
-			
-			theme_changed : bool
-			backdrop_changed : bool
-			sync.mutex_lock(mutex)
-			{
+				backdrop_changed : bool
 				if g_settings.theme != window.theme {
 					g_settings.theme = window.theme
 					
@@ -217,19 +209,18 @@ main :: proc() {
 				}
 				state.window_theme = window.theme
 				state.effective_theme = window.theme
-				
+
 				if state.window_theme == .System {
-					state.effective_theme = .Dark if win.is_system_dark_mode(window.hwnd) else .Light;
+					state.effective_theme = .Dark if win.is_system_dark_mode() else .Light;
 				}
-				
+
 				if g_settings.backdrop != window.backdrop {
 					g_settings.backdrop = window.backdrop
 					backdrop_changed = true
 				}
 				state.window_backdrop = window.backdrop
+				if theme_changed || backdrop_changed do save_settings(g_settings)
 			}
-			sync.mutex_unlock(mutex)
-			if theme_changed || backdrop_changed do save_settings(g_settings)
 
 			update(state, window.renderer, &pipeline, window.mouse, window.keyboard, theme_changed)
 
@@ -244,19 +235,17 @@ main :: proc() {
 	}
 
 	create_user_manual_if_non_existant()
-
+	
 	msg: win32.MSG
 	outer: for  {
 		tracy.ZoneN("Win Loop")
 		defer tracy.FrameMark();
 
-		sync.mutex_lock(&thread_data.mutex)
-		if should_quit do break
-		sync.mutex_unlock(&thread_data.mutex)
+		if win.window_lock_scope(window) {
+			if should_quit do break
+		}
 		{
 			tracy.ZoneN("Peek Messages")
-			sync.mutex_lock(&thread_data.mutex)
-			defer sync.mutex_unlock(&thread_data.mutex)
 			for win32.PeekMessageW(&msg, nil, 0, 0, win32.PM_REMOVE) {
 				switch msg.message {
 				case win32.WM_QUIT:
@@ -268,8 +257,8 @@ main :: proc() {
 			}
 		}
 		{
-			free_all(context.temp_allocator)
 			tracy.ZoneN("Message Wait")
+			free_all(context.temp_allocator)
 			win32.WaitMessage()
 		}
 	}
@@ -294,15 +283,9 @@ update :: proc(
 
 	state.window_size = Vec2(renderer.size)
 
-	// TODO: Add a readme information that can be opened from the app
-	// - App use explaination
 	// TODO: Optimize the app
 	// - Stop rendering when the window is not visible (minimized)
 	// TODO: Cleanup this mess
-	// - Weird inconsistensies
-	// - Language feature missues
-	// - Remove "smart" code
-	// - Remove the tiny overlap when hovering numbers in the edit box
 	// TODO: Make it so when the timer is set from zero it acts like a stopwatch ?
 	// TODO: Look into the icon in the title bar being on the wrong screen in some scenarios
 	// TODO: Make the top level window toggle happen only when the app state changes at it can mess with powertoys 'always on top'
