@@ -218,6 +218,11 @@ window_proc :: proc "stdcall" (
 		if w_param != win32.SIZE_MINIMIZED {
 			window_wake(window)
 		}
+	case win32.WM_ACTIVATEAPP:
+		// Force an update and redraw when the app get focused
+		if w_param != 0 {
+			window_wake(window)
+		}
 	case win32.WM_DESTROY:
 		win32.PostQuitMessage(0)
 	case:
