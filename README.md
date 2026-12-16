@@ -23,6 +23,10 @@ Above are the different appearances of the app, it supports dark and light theme
 
 When using **Sablier** you go from the edit mode to the countdown and finally the end of the countdown which shows an animated sandy gradient in the background of the app.
 
+# Installing Sablier
+
+**Sablier** is a single executable app with no built in installer. I recommend putting the `Sablier.exe` somewhere where you can find it again. Then create a shortcut to the app and move the shortcut to `C:\ProgramData\Microsoft\Windows\Start Menu\Programs\` to have it integrated in the windows search menu.
+
 # Using Sablier
 
 The following user manual is bundled with the app. After the first launch you can read it by going to `<user>\AppData\Roaming\SablierTimer\` (`%appdata%/SablierTimer`) or by pressing `H` which will open a directory containing `using_sablier.md` with the same information.
